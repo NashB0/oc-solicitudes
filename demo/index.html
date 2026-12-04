@@ -2817,7 +2817,8 @@
         doc.setFont(undefined, 'normal');
         y += 7;
         if (detalleAjuste(solicitud)) {
-          const det = doc.splitTextToSize(detalleAjuste(solicitud), 180);
+          // La flecha no existe en la fuente del PDF: ahí se usa "»".
+          const det = doc.splitTextToSize(detalleAjuste(solicitud).replace('→', '»'), 180);
           doc.text(det, 15, y);
           y += 7 * det.length;
         }
