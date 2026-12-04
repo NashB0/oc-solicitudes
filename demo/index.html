@@ -1056,9 +1056,8 @@
   // de esa orden le llegan solo a ese celular.
   const URL_AVISOS = 'https://oc-avisos.ignabeni1.workers.dev';
   // Clave pública de avisos de cada proyecto (prueba / demo / real). Cada entorno usa la de su propio proyecto.
-  // Clave pública de avisos de demo: vacía hasta configurar los avisos de ese proyecto (etapa 3).
-  // Mientras esté vacía, demo funciona completa pero sin avisos con la app cerrada.
-  const CLAVE_AVISOS_DEMO = '';
+  // Clave pública de avisos del proyecto oc-solicitudes-demo (Cloud Messaging → Certificados push web).
+  const CLAVE_AVISOS_DEMO = 'BMpdUfrxHOyLAp7lz1TZxs1LMlJC37cXO4PTc0oTzH82VoD9636qKztwCtFyLvj-IKS3qELp3_vnrpRNzXuT1pw';
   const CLAVE_AVISOS = ES_PRUEBA ? 'BPwDDRiVrMiqPZzpMfgx9Axq_5v-2m395SpOHPQwlrbbOwElmTY3MuD8kXs5v1f7pE9iu4UMqS_HCTBvGbaii54' : (ES_DEMO ? CLAVE_AVISOS_DEMO : 'BDBDy_3BeXQ7RrLJEgecYIEbGL-HKHWBKbdvH7MeNk3UXONwCpXYllO0f1dc-jdTiLx9E1DdoRxeZySqif1OQGU');
   const URL_MENSAJERIA = 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js';
   const SUFIJO_LOCAL = ES_PRUEBA ? '_prueba' : (ES_DEMO ? '_demo' : '');
