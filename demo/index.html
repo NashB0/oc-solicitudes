@@ -19,9 +19,9 @@
   // ===== Versión =====
   // Se muestra en la pantalla de ingreso y arriba a la izquierda dentro de la app, para
   // saber de un vistazo qué versión cargó el celular. SUBIR ESTE NÚMERO EN CADA ENTREGA:
-  // el último número sube de a uno (2.4.1, 2.4.2, ... 2.4.9) y después del 9 pasa al
-  // siguiente del medio (2.5.0). El número nunca vuelve para atrás.
-  var VERSION_APP = '2.5.1';
+  // desde la 2.6 se usan dos números. El segundo sube de a uno (2.6, 2.7, ... 2.10) y
+  // después de la 2.10 se pasa a 3.0. El número nunca vuelve para atrás.
+  var VERSION_APP = '2.6';
 
   // ===== Entorno: real, de prueba o demo =====
   // Este mismo archivo sirve tres direcciones y decide solo cuál es, según desde dónde se abre:
@@ -641,6 +641,8 @@
   .detalle-resolucion.ok { border-color:#58b86a; color:#8fdc9d; }
   .detalle-resolucion.rechazo { border-color: var(--rojo); color:#f0b0b0; }
   .detalle-resolucion.fin { border-color:#555; color:#ccc; }
+  .marca-ajuste { color:#f0a640 !important; font-weight:700; }
+  .marca-ajuste-detalle { color:#e0c08a !important; font-size:12px; }
   .aviso-caja textarea {
     width:100%; padding:10px; border-radius:8px; border:1px solid #333;
     background:#141414; color: var(--text); font-size:14px; font-family:inherit; resize:vertical;
@@ -2407,7 +2409,7 @@
 
   function textoNovedad(s, estado) {
     const nombre = s.tipo === 'urgencia' ? s.detalle : tituloDe(s);
-    if (estado === 'en_gerencia') return 'Compras presupuestó "' + nombre + '" y pasó a Gerencia';
+    if (estado === 'en_gerencia') return ((s.presupuestos || []).length ? 'Compras presupuestó "' + nombre + '" y pasó' : 'Compras pasó "' + nombre + '"') + ' a Gerencia';
     if (estado === 'aprobada') return 'Gerencia aprobó "' + nombre + '"';
     if (estado === 'finalizada') return 'Ya se realizó la compra de "' + nombre + '". Confirmá la recepción cuando la recibas.';
     if (estado === 'registrada') return 'Compras registró tu compra de urgencia "' + nombre + '"';
@@ -2616,6 +2618,7 @@
   const PDF_COMPRAS = [75, 75, 75];
   const PDF_APROBADO = [0, 125, 60];
   const PDF_RECHAZADO = [190, 30, 30];
+  const PDF_AJUSTE = [185, 95, 0];   // marca de importe editado o cargado después de la aprobación
 
   // Las firmas anteriores a este cambio se guardaron en negro. Para el PDF se pasan a azul
   // (los trazos grises/negros se vuelven azules; el fondo blanco queda igual). Se preparan de
@@ -2788,7 +2791,8 @@
     // Resolución: verde si se aprueba, rojo si se rechaza (sea Gerencia o Compras quien rechace).
     if (fueAprobada(solicitud.estado)) {
       separador();
-      linea('Resolución de Gerencia', 'Aprobada' + (solicitud.resueltaEn ? ' el ' + fechaDeTimestamp(solicitud.resueltaEn) : ''), PDF_APROBADO);
+      linea('Resolución de Gerencia', 'Aprobada' + (solicitud.resueltaEn ? ' el ' + fechaDeTimestamp(solicitud.resueltaEn) : '') +
+        (presupuestoAprobado(solicitud) ? '' : ' — sin presupuesto (autorización de compra)'), PDF_APROBADO);
     }
     if (solicitud.estado === 'rechazada') {
       separador();
@@ -2799,6 +2803,26 @@
     if (compraHecha(solicitud.estado)) {
       separador();
       linea('Compra realizada', (solicitud.finalizadaEn ? fechaDeTimestamp(solicitud.finalizadaEn) : '') + (solicitud.notaCompra ? ' — ' + solicitud.notaCompra : ''), PDF_COMPRAS);
+      // Datos reales de la compra (desde la 2.6). Las órdenes anteriores no los tienen.
+      if (solicitud.proveedorFinal || typeof solicitud.importeFinal === 'number') {
+        linea('Proveedor', proveedorFinalDe(solicitud), PDF_COMPRAS);
+        linea('Importe final', formatoPesos(importeFinalDe(solicitud)), PDF_COMPRAS);
+        if (solicitud.facturaCompra) linea('Factura', solicitud.facturaCompra, PDF_COMPRAS);
+      }
+      if (marcaAjuste(solicitud)) {
+        if (y > 270) { doc.addPage(); y = 20; }
+        color(PDF_AJUSTE);
+        doc.setFont(undefined, 'bold');
+        doc.text(marcaAjuste(solicitud), 15, y);
+        doc.setFont(undefined, 'normal');
+        y += 7;
+        if (detalleAjuste(solicitud)) {
+          const det = doc.splitTextToSize(detalleAjuste(solicitud), 180);
+          doc.text(det, 15, y);
+          y += 7 * det.length;
+        }
+        color(PDF_ENCARGADO);
+      }
     }
     // Recepción (la confirma el encargado). En los paneles el dato viene de Firebase (estado);
     // en el celular del encargado viene de lo que quedó guardado al confirmar (estadoRemoto).
@@ -3061,19 +3085,20 @@
     const filas = [];
     ordenes.forEach(function(s) {
       if (!compraHecha(s.estado)) return;
-      const presus = s.presupuestos || [];
-      const elegido = typeof s.presupuestoElegido === 'number' ? presus[s.presupuestoElegido] : null;
+      // Desde la 2.6 valen el proveedor, el importe y la factura reales que carga Compras al
+      // registrar la compra; las órdenes anteriores siguen tomando los del presupuesto aprobado.
+      const impF = importeFinalDe(s);
       filas.push({
         // Si la fecha de la compra todavía no volvió de Firebase (recién marcada), es la de hoy.
         fecha: diaDeCompra(s.finalizadaEn) || hoyISO(),
         orden: String(s.creada || ''),
         eess: NOMBRE_EESS_EXCEL[s.eess] || s.eess || '',
-        proveedor: elegido ? elegido.proveedor : '',
+        proveedor: proveedorFinalDe(s),
         categoria: s.categoria || '',
         detalle: productosDe(s).map(function(p) { return p.cantidad + ' × ' + p.producto; }).join('; '),
         razon: RAZON_SOCIAL_EXCEL[NOMBRE_EESS_EXCEL[s.eess] || s.eess] || '',
-        factura: s.notaCompra || '',
-        importe: elegido ? Number(elegido.monto) : null,
+        factura: s.facturaCompra || s.notaCompra || '',
+        importe: impF,
         recibio: s.estado === 'recibida' ? 'Sí' : 'No'
       });
     });
@@ -3585,6 +3610,41 @@
   function fueAprobada(estado) { return estado === 'aprobada' || estado === 'finalizada' || estado === 'recibida'; }
   function compraHecha(estado) { return estado === 'finalizada' || estado === 'recibida'; }
 
+  // ---------- Compra registrada (v2.6) ----------
+  // Gerencia puede aprobar con un presupuesto elegido o, si Compras la envió sin presupuesto,
+  // como autorización de compra sin importe. Al registrar la compra, Compras carga el proveedor
+  // y el importe reales (y la factura, si la tiene). Si eso difiere de lo que aprobó Gerencia,
+  // o si Gerencia aprobó sin importe, la orden queda marcada para que se vea en la app y en el PDF.
+  function presupuestoAprobado(s) {
+    const presus = s.presupuestos || [];
+    return typeof s.presupuestoElegido === 'number' ? presus[s.presupuestoElegido] || null : null;
+  }
+  // Proveedor e importe que valen para la orden: los reales si ya se cargaron; si no (órdenes
+  // anteriores a la 2.6), los del presupuesto aprobado.
+  function proveedorFinalDe(s) {
+    if (s.proveedorFinal) return s.proveedorFinal;
+    const p = presupuestoAprobado(s);
+    return p ? p.proveedor : '';
+  }
+  function importeFinalDe(s) {
+    if (typeof s.importeFinal === 'number') return s.importeFinal;
+    const p = presupuestoAprobado(s);
+    return p ? Number(p.monto) : null;
+  }
+  const MARCA_EDITADO = '[Editado post aprobación de Gerencia]';
+  const MARCA_CARGADO = '[Importe cargado post aprobación de Gerencia]';
+  function marcaAjuste(s) {
+    if (s.ajustePostAprobacion === 'editado') return MARCA_EDITADO;
+    if (s.ajustePostAprobacion === 'cargado') return MARCA_CARGADO;
+    return '';
+  }
+  // Texto que explica el cambio: "Aprobado: X — $ 15.000,00 → Final: Y — $ 16.200,00".
+  function detalleAjuste(s) {
+    const p = presupuestoAprobado(s);
+    if (s.ajustePostAprobacion !== 'editado' || !p) return '';
+    return 'Aprobado: ' + p.proveedor + ' — ' + formatoPesos(p.monto) + '  →  Final: ' + proveedorFinalDe(s) + ' — ' + formatoPesos(importeFinalDe(s));
+  }
+
   let desuscribir = [];
   let datosSolicitudes = [];
   let datosUrgencias = [];
@@ -3704,6 +3764,11 @@
         if (usuarioActual.rol === 'gerencia' && s.estado === 'en_gerencia') {
           mostrarToast('Nueva orden para aprobar: ' + tituloDe(s) + ' (' + s.eess + ')');
         }
+        if (usuarioActual.rol === 'gerencia' && s.estado === 'finalizada') {
+          const imp = importeFinalDe(s);
+          mostrarToast('Compras registró la compra: ' + tituloDe(s) + ' (' + s.eess + ')' +
+            (imp !== null ? ' · ' + formatoPesos(imp) : '') + (marcaAjuste(s) ? ' ' + marcaAjuste(s) : ''));
+        }
       });
     }
     estadosPrevios = actuales;
@@ -3743,6 +3808,10 @@
       '</div>' +
       '<div class="card-row">' + escaparHTML(s.eess) + ' · ' + escaparHTML(s.categoria) + '</div>' +
       '<div class="card-row">' + (items.length === 1 ? 'Cantidad: ' + escaparHTML(items[0].cantidad) : items.length + ' productos') + (n ? ' · Presupuestos: ' + n : '') + '</div>' +
+      (compraHecha(s.estado) && importeFinalDe(s) !== null
+        ? '<div class="card-row"><b>' + formatoPesos(importeFinalDe(s)) + '</b>' + (proveedorFinalDe(s) ? ' · ' + escaparHTML(proveedorFinalDe(s)) : '') + '</div>' +
+          (marcaAjuste(s) ? '<div class="card-row marca-ajuste">' + escaparHTML(marcaAjuste(s)) + '</div>' : '')
+        : '') +
       '<div class="card-pie">' + (s.estado === 'rechazada' && s.rechazadaPor === 'compras'
         ? '<span class="chip chip-rechazo">Rechazada por Compras</span>'
         : chipEstado(s.estado)) + '<span class="card-ver">Ver detalle ›</span></div>' +
@@ -3841,7 +3910,7 @@
     // conservar lo que el usuario venía escribiendo si llega una actualización
     const guardados = {};
     if (!esApertura) {
-      ['p_proveedor', 'p_monto', 'p_obs', 'd_nota'].forEach(function(id) {
+      ['p_proveedor', 'p_monto', 'p_obs', 'd_nota', 'c_proveedor', 'c_importe', 'c_factura'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) guardados[id] = el.value;
       });
@@ -3906,10 +3975,10 @@
       // Misma disposición que en Gerencia: rechazar a la izquierda, avanzar a la derecha.
       html += '<p class="detalle-nota">' + (presupuestos.length
           ? 'Enviala a Gerencia, o rechazala si está duplicada, mal cargada o no corresponde.'
-          : 'Cargá al menos un presupuesto para poder enviarla a Gerencia. Rechazala si está duplicada, mal cargada o no corresponde.') + '</p>' +
+          : 'Podés enviarla a Gerencia sin presupuesto: Gerencia autoriza la compra y vos cargás el proveedor y el importe reales cuando la registres. Rechazala si está duplicada, mal cargada o no corresponde.') + '</p>' +
         '<div class="botones-fila fila-compras">' +
           '<button type="button" class="btn-rechazo" onclick="rechazarOrden(this)">Rechazar</button>' +
-          '<button type="button" class="btn-accion" onclick="enviarAGerencia(this)"' + (presupuestos.length ? '' : ' disabled') + '>Enviar a Gerencia</button>' +
+          '<button type="button" class="btn-accion" onclick="enviarAGerencia(this)">' + (presupuestos.length ? 'Enviar a Gerencia' : 'Enviar sin presupuesto') + '</button>' +
         '</div>';
     }
 
@@ -3918,7 +3987,9 @@
       html += '<p class="detalle-info">Esperando la aprobación de Gerencia.</p>';
     }
     if (eligiendo) {
-      html += '<p class="detalle-nota">Elegí el presupuesto que aprobás, o rechazá la orden.</p>' +
+      html += '<p class="detalle-nota">' + (presupuestos.length
+          ? 'Elegí el presupuesto que aprobás, o rechazá la orden.'
+          : 'Compras la envió sin presupuesto. Si la aprobás, autorizás la compra; Compras va a cargar el proveedor y el importe reales al registrarla, y te va a llegar el aviso.') + '</p>' +
         '<div class="botones-fila">' +
           '<button type="button" class="btn-rechazo" onclick="rechazarOrden(this)">Rechazar</button>' +
           '<button type="button" class="btn-accion" onclick="aprobarOrden(this)">Aprobar</button>' +
@@ -3931,19 +4002,36 @@
         '<span>La orden quedó cerrada. Si hace falta, el encargado tiene que generar una nueva.</span></div>';
     }
     if (fueAprobada(s.estado)) {
-      html += '<div class="detalle-resolucion ok"><b>Aprobada por Gerencia' + (s.resueltaEn ? ' el ' + fechaDeTimestamp(s.resueltaEn) : '') + '</b></div>';
+      html += '<div class="detalle-resolucion ok"><b>Aprobada por Gerencia' + (s.resueltaEn ? ' el ' + fechaDeTimestamp(s.resueltaEn) : '') + '</b>' +
+        (presupuestoAprobado(s) ? '' : '<span>Sin presupuesto: autorización de compra.</span>') + '</div>';
     }
     if (s.estado === 'aprobada' && rol === 'compras') {
-      html += '<label class="detalle-label">Nota de la compra (opcional)' +
-        '<textarea id="d_nota" rows="2" placeholder="Ej.: factura, fecha de entrega, etc."></textarea></label>' +
-        '<button type="button" class="btn-accion" onclick="finalizarCompra(this)">Marcar compra realizada</button>';
+      const pa = presupuestoAprobado(s);
+      html += '<h3 class="detalle-titulo">Registrar la compra</h3>' +
+        '<p class="detalle-nota">' + (pa
+          ? 'Vienen cargados los datos del presupuesto aprobado. Si la compra final fue distinta, corregilos: la orden va a quedar marcada como editada después de la aprobación.'
+          : 'Gerencia la aprobó sin presupuesto. Cargá el proveedor y el importe reales de la compra.') + '</p>' +
+        '<div class="presu-form">' +
+          '<input type="text" id="c_proveedor" placeholder="Proveedor" value="' + escaparHTML(pa ? pa.proveedor : '') + '">' +
+          '<input type="number" id="c_importe" placeholder="Importe final ($)" min="1" step="0.01" inputmode="decimal" value="' + (pa ? escaparHTML(pa.monto) : '') + '">' +
+          '<input type="text" id="c_factura" placeholder="N.º de factura (opcional)">' +
+        '</div>' +
+        '<label class="detalle-label">Nota de la compra (opcional)' +
+        '<textarea id="d_nota" rows="2" placeholder="Ej.: fecha de entrega, forma de pago, etc."></textarea></label>' +
+        '<button type="button" class="btn-accion" onclick="finalizarCompra(this)">Registrar compra realizada</button>';
     }
     if (s.estado === 'aprobada' && rol === 'gerencia') {
       html += '<p class="detalle-info">Compras tiene que realizar la compra.</p>';
     }
     if (compraHecha(s.estado)) {
+      const impF = importeFinalDe(s);
       html += '<div class="detalle-resolucion fin"><b>Compra realizada' + (s.finalizadaEn ? ' el ' + fechaDeTimestamp(s.finalizadaEn) : '') + '</b>' +
-        (s.notaCompra ? '<span>Nota: ' + escaparHTML(s.notaCompra) + '</span>' : '') + '</div>';
+        (proveedorFinalDe(s) ? '<span>Proveedor: ' + escaparHTML(proveedorFinalDe(s)) + '</span>' : '') +
+        (impF !== null ? '<span>Importe final: ' + formatoPesos(impF) + '</span>' : '') +
+        (s.facturaCompra ? '<span>Factura: ' + escaparHTML(s.facturaCompra) + '</span>' : '') +
+        (s.notaCompra ? '<span>Nota: ' + escaparHTML(s.notaCompra) + '</span>' : '') +
+        (marcaAjuste(s) ? '<span class="marca-ajuste">' + escaparHTML(marcaAjuste(s)) + '</span>' : '') +
+        (detalleAjuste(s) ? '<span class="marca-ajuste-detalle">' + escaparHTML(detalleAjuste(s)) + '</span>' : '') + '</div>';
     }
     if (s.estado === 'finalizada') {
       html += '<p class="detalle-info">Falta que el encargado confirme la recepción.</p>';
@@ -4018,13 +4106,17 @@
 
   async function enviarAGerencia(boton) {
     const s = solicitudAbierta();
-    if (!s || !(s.presupuestos || []).length) return;
+    if (!s) return;
+    const presus = s.presupuestos || [];
     const ok = await pedirConfirmacion('Enviar a Gerencia',
-      tituloDe(s) + ' (' + s.eess + ')\nCon ' + s.presupuestos.length + ' presupuesto(s).\nDespués de enviarla ya no vas a poder cambiar los presupuestos.',
+      tituloDe(s) + ' (' + s.eess + ')\n' + (presus.length
+        ? 'Con ' + presus.length + ' presupuesto(s).\nDespués de enviarla ya no vas a poder cambiar los presupuestos.'
+        : 'Sin presupuesto: Gerencia autoriza la compra y vos cargás el proveedor y el importe reales al registrarla.'),
       'Enviar');
     if (!ok) return;
     if (await actualizarSolicitud(s.id, {
       estado: 'en_gerencia',
+      presupuestos: presus,
       enviadaAGerenciaEn: firebase.firestore.FieldValue.serverTimestamp()
     }, boton)) {
       mostrarToast('Enviada a Gerencia.');
@@ -4034,25 +4126,32 @@
   async function aprobarOrden(boton) {
     const s = solicitudAbierta();
     if (!s) return;
-    const marcado = document.querySelector('input[name="g_presu"]:checked');
-    if (!marcado) {
-      mostrarToast('Elegí qué presupuesto aprobás.', true);
-      return;
+    const sinPresupuesto = !(s.presupuestos || []).length;
+    let indice = null;
+    if (!sinPresupuesto) {
+      const marcado = document.querySelector('input[name="g_presu"]:checked');
+      if (!marcado) {
+        mostrarToast('Elegí qué presupuesto aprobás.', true);
+        return;
+      }
+      indice = parseInt(marcado.value, 10);
     }
-    const indice = parseInt(marcado.value, 10);
-    const p = s.presupuestos[indice];
+    const p = sinPresupuesto ? null : s.presupuestos[indice];
     // Gerencia aprueba firmando, igual que el encargado al enviar. Sin firma no hay aprobación.
     // El recuadro de firma muestra qué se está aprobando, así que hace también de confirmación.
     const firmaGerencia = await pedirFirma('Firmá para aprobar la orden',
-      tituloDe(s) + ' (' + s.eess + ')\nPresupuesto: ' + p.proveedor + ' · ' + formatoPesos(p.monto), 'Firmar y aprobar');
+      tituloDe(s) + ' (' + s.eess + ')\n' + (sinPresupuesto
+        ? 'Sin presupuesto: autorizás la compra; Compras carga el importe al registrarla.'
+        : 'Presupuesto: ' + p.proveedor + ' · ' + formatoPesos(p.monto)), 'Firmar y aprobar');
     if (!firmaGerencia) return;
-    if (await actualizarSolicitud(s.id, {
+    const cambios = {
       estado: 'aprobada',
-      presupuestoElegido: indice,
       firmaGerencia: firmaGerencia,
       resueltaEn: firebase.firestore.FieldValue.serverTimestamp(),
       resueltaPor: usuarioActual.email
-    }, boton)) {
+    };
+    if (!sinPresupuesto) cambios.presupuestoElegido = indice;
+    if (await actualizarSolicitud(s.id, cambios, boton)) {
       mostrarToast('Orden aprobada. Compras ya puede realizar la compra.');
     }
   }
@@ -4081,15 +4180,37 @@
   async function finalizarCompra(boton) {
     const s = solicitudAbierta();
     if (!s) return;
-    const nota = (document.getElementById('d_nota') || { value: '' }).value.trim();
-    const ok = await pedirConfirmacion('Compra realizada', '¿Confirmás que ya se realizó la compra de ' + tituloDe(s) + ' (' + s.eess + ')?', 'Confirmar');
+    const valor = function(id) { return (document.getElementById(id) || { value: '' }).value.trim(); };
+    const nota = valor('d_nota');
+    const proveedor = valor('c_proveedor');
+    const importe = Math.round(Number(valor('c_importe')) * 100) / 100;
+    const factura = valor('c_factura');
+    if (!proveedor || !(importe > 0)) {
+      mostrarToast('Completá el proveedor y el importe final de la compra.', true);
+      return;
+    }
+    // Se compara con lo que aprobó Gerencia. El servidor hace la misma cuenta y rechaza
+    // el registro si la marca no coincide, así que no se puede esconder un cambio.
+    const pa = presupuestoAprobado(s);
+    const ajuste = !pa ? 'cargado' : (Number(pa.monto) === importe && pa.proveedor === proveedor ? '' : 'editado');
+    const marca = ajuste === 'editado' ? MARCA_EDITADO : ajuste === 'cargado' ? MARCA_CARGADO : '';
+    const ok = await pedirConfirmacion('Compra realizada',
+      '¿Confirmás que ya se realizó la compra de ' + tituloDe(s) + ' (' + s.eess + ')?\n' +
+      proveedor + ' · ' + formatoPesos(importe) + (factura ? '\nFactura: ' + factura : '') +
+      (ajuste === 'editado' ? '\n\nGerencia había aprobado ' + pa.proveedor + ' · ' + formatoPesos(pa.monto) + '. La orden va a quedar marcada ' + marca + '.' : '') +
+      (ajuste === 'cargado' ? '\n\nLa orden va a quedar marcada ' + marca + '.' : '') +
+      '\nGerencia va a recibir el aviso.', 'Confirmar');
     if (!ok) return;
     if (await actualizarSolicitud(s.id, {
       estado: 'finalizada',
       finalizadaEn: firebase.firestore.FieldValue.serverTimestamp(),
-      notaCompra: nota
+      notaCompra: nota,
+      proveedorFinal: proveedor,
+      importeFinal: importe,
+      facturaCompra: factura,
+      ajustePostAprobacion: ajuste
     }, boton)) {
-      mostrarToast('Compra registrada como realizada.');
+      mostrarToast('Compra registrada. Gerencia ya lo ve.');
     }
   }
 
