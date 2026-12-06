@@ -19,26 +19,32 @@
   // ===== Versión =====
   // Se muestra en la pantalla de ingreso y arriba a la izquierda dentro de la app, para
   // saber de un vistazo qué versión cargó el celular. SUBIR ESTE NÚMERO EN CADA ENTREGA:
-  // el último número sube de a uno (2.4.1, 2.4.2, ... 2.4.9) y después del 9 pasa al
-  // siguiente del medio (2.5.0). El número nunca vuelve para atrás.
-  var VERSION_APP = '2.5.2';
+  // desde la 2.6 se usan dos números. El segundo sube de a uno (2.6, 2.7, ... 2.10) y
+  // después de la 2.10 se pasa a 3.0. El número nunca vuelve para atrás.
+  var VERSION_APP = '2.7';
 
-  // ===== Entorno: real o de prueba =====
-  // Este mismo archivo sirve dos direcciones y decide solo cuál es, según desde dónde se abre:
+  // ===== Entorno: real, de prueba o demo =====
+  // Este mismo archivo sirve tres direcciones y decide solo cuál es, según desde dónde se abre:
   //   nashb0.github.io/oc-solicitudes/        -> app REAL (proyecto Firebase oc-solicitudes)
   //   nashb0.github.io/oc-solicitudes/test/   -> ENTORNO DE PRUEBA (proyecto test-oc-solicitudes)
-  // Es de prueba únicamente si la dirección pasa por una carpeta llamada "test".
-  // De esta decisión dependen tres cosas, más abajo en el archivo: el proyecto Firebase,
-  // el almacén local del celular (IndexedDB) y la franja de aviso.
+  //                                              mejoras ideadas por nosotros
+  //   nashb0.github.io/oc-solicitudes/demo/   -> ENTORNO DEMO (proyecto oc-solicitudes-demo)
+  //                                              cambios pedidos por el cliente, antes de pasar a la real
+  // Es de prueba solo si la dirección pasa por una carpeta "test", y demo solo si pasa por "demo".
+  // De esta decisión dependen, más abajo en el archivo: el proyecto Firebase, la clave de avisos,
+  // el almacén local del celular (IndexedDB y localStorage) y la franja de aviso.
   // El ícono y el manifest no se deciden acá: cada carpeta tiene los suyos (manifest.json,
-  // icon-192.png, icon-512.png). Los de test/ son el ícono con la "T" y la app "OC Prueba".
-  var ES_PRUEBA = location.pathname.split('/').indexOf('test') !== -1;
-  if (ES_PRUEBA) {
+  // icon-192.png, icon-512.png). test/ usa la "T" ("OC Prueba") y demo/ la "D" ("OC Demo").
+  var CARPETAS_URL = location.pathname.split('/');
+  var ES_PRUEBA = CARPETAS_URL.indexOf('test') !== -1;
+  var ES_DEMO = !ES_PRUEBA && CARPETAS_URL.indexOf('demo') !== -1;
+  if (ES_PRUEBA || ES_DEMO) {
+    // Las dos usan la misma franja fija arriba; cambia solo el texto (ver #franjaPrueba).
     document.documentElement.className += ' entorno-prueba';
-    document.title = 'PRUEBA · OC Solicitudes';
+    document.title = (ES_DEMO ? 'DEMO' : 'PRUEBA') + ' · OC Solicitudes';
     // Nombre que el iPhone le pone al ícono cuando se agrega a la pantalla de inicio.
     var metaTituloIOS = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-    if (metaTituloIOS) metaTituloIOS.setAttribute('content', 'OC Prueba');
+    if (metaTituloIOS) metaTituloIOS.setAttribute('content', ES_DEMO ? 'OC Demo' : 'OC Prueba');
   }
 
   // ===== iPhone / iPad =====
@@ -188,6 +194,49 @@
     justify-content:center;
   }
   .btn-salir svg { width:20px; height:20px; }
+  .btn-menu { display:none; right:auto; left:12px; }
+  header.con-menu .btn-menu { display:flex; }
+  header.con-menu .version-header { left:56px; }
+  /* ---------- Menú ☰ (Gerencia) ---------- */
+  .menu-lateral { display:none; position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,0.6); }
+  .menu-lateral.abierto { display:block; }
+  .menu-panel {
+    position:absolute; top:0; left:0; bottom:0; width:78%; max-width:300px;
+    background: var(--bg-card); border-right:1px solid #333; padding:18px 14px;
+    display:flex; flex-direction:column; gap:6px; overflow-y:auto;
+  }
+  .menu-cerrar { position:absolute; top:12px; right:10px; background:transparent; border:none; color: var(--text-dim); font-size:26px; line-height:1; padding:4px 8px; }
+  .menu-titulo { font-size:13px; letter-spacing:2px; text-transform:uppercase; color: var(--gold); margin:4px 4px 10px; }
+  .menu-seccion { font-size:11px; letter-spacing:1px; text-transform:uppercase; color: var(--text-dim); margin:10px 4px 4px; }
+  .menu-item {
+    display:flex; justify-content:space-between; align-items:center; width:100%;
+    background:transparent; border:1px solid #333; border-radius:8px; color: var(--text);
+    padding:13px 12px; font-size:14px; text-align:left; font-family:inherit;
+  }
+  .menu-item small { display:block; font-size:11px; color: var(--text-dim); margin-top:3px; }
+  .menu-item .menu-flecha { color: var(--gold); font-size:18px; }
+  /* ---------- Configuración de Gerencia: estaciones y categorías ---------- */
+  .cfg-fila {
+    display:flex; align-items:center; gap:8px;
+    background: var(--bg-card); border:1px solid #333; border-radius:10px;
+    padding:10px; margin-bottom:8px;
+  }
+  .cfg-campos { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .cfg-campos input {
+    width:100%; padding:10px; border-radius:8px; border:1px solid #444; background: var(--bg);
+    color: var(--text); font-size:16px; font-family:inherit;
+  }
+  .cfg-campos input.cfg-error { border-color: var(--rojo); }
+  .cfg-botones { display:flex; flex-direction:column; gap:6px; flex-shrink:0; }
+  .cfg-mover, .cfg-quitar {
+    width:34px; height:30px; border-radius:8px; background:transparent; font-size:14px; line-height:1;
+    border:1px solid #444; color: var(--text-dim); padding:0;
+  }
+  .cfg-mover:disabled { opacity:0.25; }
+  .cfg-quitar { border-color: var(--rojo); color: var(--rojo); font-size:17px; }
+  .cfg-guardar { margin-top:18px; }
+  .cfg-msg { font-size:13px; margin-top:10px; min-height:18px; text-align:center; }
+  .cfg-msg.error { color: var(--rojo); }
   main { flex:1; padding:16px; padding-bottom:90px; }
   .tab-content { display:none; }
   .tab-content.active { display:block; }
@@ -358,6 +407,22 @@
     margin-bottom:8px;
     box-shadow: 0 0 6px rgba(201,168,106,0.25);
   }
+  /* Dictado: el botón comparte fila con la ayuda "?" y abajo va el recordatorio del orden. */
+  .fila-dictar { display:flex; gap:8px; align-items:stretch; margin-bottom:6px; }
+  .fila-dictar .btn-dictar { flex:1; margin-bottom:0; }
+  .btn-ayuda-dictado {
+    flex:none; width:50px; border:2px solid var(--gold); border-radius:8px; background:transparent;
+    color: var(--gold); font-size:20px; font-weight:bold; line-height:1; font-family:inherit; padding:0;
+  }
+  .nota-dictado { font-size:12px; line-height:1.4; color: var(--text-dim); margin:0 0 4px; text-align:center; }
+  .nota-dictado b { color: var(--gold-light); font-weight:normal; }
+  .ayuda-orden { text-align:left; margin:0; padding-left:22px; font-size:14px; line-height:1.7; color: var(--text); }
+  .ayuda-ejemplo {
+    text-align:left; font-size:14px; line-height:1.45; color: var(--gold-light);
+    background: var(--bg); border:1px solid #333; border-radius:8px; padding:10px 12px; margin-top:12px;
+  }
+  .ayuda-ejemplo small { display:block; font-size:11px; letter-spacing:1px; text-transform:uppercase; color: var(--text-dim); margin-bottom:4px; }
+  .ayuda-pie { font-size:12px; color: var(--text-dim); margin-top:10px; line-height:1.4; text-align:left; }
   .btn-dictar.grabando {
     background: var(--gold-metal);
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 5px rgba(0,0,0,0.4);
@@ -635,6 +700,8 @@
   .detalle-resolucion.ok { border-color:#58b86a; color:#8fdc9d; }
   .detalle-resolucion.rechazo { border-color: var(--rojo); color:#f0b0b0; }
   .detalle-resolucion.fin { border-color:#555; color:#ccc; }
+  .marca-ajuste { color:#f0a640 !important; font-weight:700; }
+  .marca-ajuste-detalle { color:#e0c08a !important; font-size:12px; }
   .aviso-caja textarea {
     width:100%; padding:10px; border-radius:8px; border:1px solid #333;
     background:#141414; color: var(--text); font-size:14px; font-family:inherit; resize:vertical;
@@ -671,7 +738,6 @@
   /* ---------- Número de versión ---------- */
   .version-app { font-size:11px; letter-spacing:0.5px; color:#6f6f6f; }
   #loginScreen .version-app { margin-top:8px; }
-  .aviso-autoria { margin-top:4px; font-size:10px; line-height:1.5; letter-spacing:0.3px; color:#6f6f6f; text-align:center; }
   .version-header { position:absolute; left:12px; top:50%; transform:translateY(-50%); }
 
   /* ---------- iPhone / iPad ---------- */
@@ -724,7 +790,7 @@
   }
 
   /* ---------- Entorno de prueba ---------- */
-  /* Todo este bloque solo actúa cuando la página se abre desde /test/.
+  /* Todo este bloque solo actúa cuando la página se abre desde /test/ o /demo/.
      En la app real la franja no existe y nada de la disposición cambia. */
   #franjaPrueba { display:none; }
   html.entorno-prueba { --franja:34px; }
@@ -743,13 +809,17 @@
   html.entorno-prueba #app { min-height:calc(100vh - var(--franja)); }
   html.entorno-prueba .modal-firma,
   html.entorno-prueba .modal-aviso,
-  html.entorno-prueba .modal-detalle { top:var(--franja); }
+  html.entorno-prueba .modal-detalle,
+  html.entorno-prueba .menu-lateral { top:var(--franja); }
   html.entorno-prueba .toast { top:calc(74px + var(--franja)); }
 </style>
 </head>
 <body>
 
   <div id="franjaPrueba" role="status"><span>ENTORNO DE PRUEBA</span></div>
+  <script>
+    if (ES_DEMO) document.querySelector('#franjaPrueba span').textContent = 'ENTORNO DEMO';
+  </script>
 
   <div id="loginScreen">
     <img class="logo" src="icon-192.png" alt="OC Solicitudes">
@@ -772,11 +842,13 @@
       <span class="aviso-ios-nota">Si no aparece esa opción, abrí esta dirección en Safari.</span>
     </div>
     <div class="version-app" id="versionLogin"></div>
-    <div class="aviso-autoria">© 2026 OC Solicitudes · Todos los derechos reservados<br>Expte. EX-2026-108938014- -APN-DNDA#MJ</div>
   </div>
 
   <div id="app">
     <header>
+      <button type="button" class="btn-salir btn-menu" id="btnMenu" onclick="abrirMenu()" aria-label="Menú" title="Menú">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+      </button>
       <span class="version-app version-header" id="versionHeader"></span>
       <h1 id="tabTitle" class="texto-metal">Inicio</h1>
       <button type="button" class="btn-salir" onclick="cerrarSesion()" aria-label="Cerrar sesión" title="Cerrar sesión">
@@ -806,7 +878,11 @@
 
         <!-- Formulario: compra normal -->
         <form id="formSolicitud" onsubmit="return guardarSolicitud(event)">
-          <button type="button" id="btnDictar" class="btn-dictar" onclick="iniciarDictado()">🎤 Dictar solicitud</button>
+          <div class="fila-dictar">
+            <button type="button" id="btnDictar" class="btn-dictar" onclick="iniciarDictado()">🎤 Dictar solicitud</button>
+            <button type="button" class="btn-ayuda-dictado" onclick="mostrarAyudaDictado()" aria-label="Cómo dictar el pedido" title="Cómo dictar el pedido">?</button>
+          </div>
+          <p class="nota-dictado">Recuerde dictar el pedido en el siguiente orden: <b>Estación, Categoría, Producto, Cantidad</b>.</p>
           <div id="dictadoEstado" class="msg"></div>
           <div class="fila-limpiar"><button type="button" class="btn-limpiar" id="btnLimpiarNormal" onclick="limpiarFormulario('normal')">Limpiar formulario</button></div>
 
@@ -824,14 +900,7 @@
 
           <fieldset>
             <legend>Categoría</legend>
-            <label class="radio"><input type="radio" name="f_categoria" value="Computación" required> Computación</label>
-            <label class="radio"><input type="radio" name="f_categoria" value="Imagen"> Imagen</label>
-            <label class="radio"><input type="radio" name="f_categoria" value="Librería"> Librería</label>
-            <label class="radio"><input type="radio" name="f_categoria" value="Limpieza"> Limpieza</label>
-            <label class="radio"><input type="radio" name="f_categoria" value="Obras"> Obras</label>
-            <label class="radio"><input type="radio" name="f_categoria" value="Papelería"> Papelería</label>
-            <label class="radio"><input type="radio" name="f_categoria" value="Ropa"> Ropa</label>
-            <label class="radio"><input type="radio" name="f_categoria" value="Varios"> Varios</label>
+            <div id="f_categorias"></div>
           </fieldset>
 
           <fieldset class="productos">
@@ -1018,8 +1087,17 @@
     messagingSenderId: "784286676089",
     appId: "1:784286676089:web:d92282ead20ccc171410a8"
   };
-  // ES_PRUEBA se define al principio del archivo, según la dirección desde la que se abre.
-  const firebaseConfig = ES_PRUEBA ? CONFIG_PRUEBA : CONFIG_REAL;
+  // Proyecto Firebase del entorno demo. Tiene sus propios usuarios (los d-) y su propia base.
+  const CONFIG_DEMO = {
+    apiKey: "AIzaSyA_BRjgsPht3OemMkNLDr-DQ1rzZmehpco",
+    authDomain: "oc-solicitudes-demo.firebaseapp.com",
+    projectId: "oc-solicitudes-demo",
+    storageBucket: "oc-solicitudes-demo.firebasestorage.app",
+    messagingSenderId: "254775409300",
+    appId: "1:254775409300:web:66a1a6003f60ea7d141281"
+  };
+  // ES_PRUEBA y ES_DEMO se definen al principio del archivo, según la dirección desde la que se abre.
+  const firebaseConfig = ES_PRUEBA ? CONFIG_PRUEBA : (ES_DEMO ? CONFIG_DEMO : CONFIG_REAL);
   firebase.initializeApp(firebaseConfig);
 
   ['versionLogin', 'versionHeader'].forEach(function(id) {
@@ -1037,10 +1115,12 @@
   // Los encargados comparten usuario: cada orden guarda desde qué celular se creó y los avisos
   // de esa orden le llegan solo a ese celular.
   const URL_AVISOS = 'https://oc-avisos.ignabeni1.workers.dev';
-  // Clave pública de avisos de cada proyecto (prueba : real). Cada entorno usa la de su propio proyecto.
-  const CLAVE_AVISOS = ES_PRUEBA ? 'BPwDDRiVrMiqPZzpMfgx9Axq_5v-2m395SpOHPQwlrbbOwElmTY3MuD8kXs5v1f7pE9iu4UMqS_HCTBvGbaii54' : 'BDBDy_3BeXQ7RrLJEgecYIEbGL-HKHWBKbdvH7MeNk3UXONwCpXYllO0f1dc-jdTiLx9E1DdoRxeZySqif1OQGU';
+  // Clave pública de avisos de cada proyecto (prueba / demo / real). Cada entorno usa la de su propio proyecto.
+  // Clave pública de avisos del proyecto oc-solicitudes-demo (Cloud Messaging → Certificados push web).
+  const CLAVE_AVISOS_DEMO = 'BMpdUfrxHOyLAp7lz1TZxs1LMlJC37cXO4PTc0oTzH82VoD9636qKztwCtFyLvj-IKS3qELp3_vnrpRNzXuT1pw';
+  const CLAVE_AVISOS = ES_PRUEBA ? 'BPwDDRiVrMiqPZzpMfgx9Axq_5v-2m395SpOHPQwlrbbOwElmTY3MuD8kXs5v1f7pE9iu4UMqS_HCTBvGbaii54' : (ES_DEMO ? CLAVE_AVISOS_DEMO : 'BDBDy_3BeXQ7RrLJEgecYIEbGL-HKHWBKbdvH7MeNk3UXONwCpXYllO0f1dc-jdTiLx9E1DdoRxeZySqif1OQGU');
   const URL_MENSAJERIA = 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js';
-  const SUFIJO_LOCAL = ES_PRUEBA ? '_prueba' : '';
+  const SUFIJO_LOCAL = ES_PRUEBA ? '_prueba' : (ES_DEMO ? '_demo' : '');
   let avisosRegistrados = false;
   // Con el permiso ya dado, el registro al entrar es automático: mientras se hace no se muestra
   // la franja (antes aparecía un instante). Solo vuelve si ese registro automático falla.
@@ -1235,7 +1315,9 @@
   window.addEventListener('online', function() { enviarAvisosPendientes(); });
 
   let usuarioActual = null;
-  let listas = { estaciones: [], encargados: [] };
+  // Categorías que usa la app si Gerencia todavía no cargó las suyas en config/listas.
+  const CATEGORIAS_DEFECTO = ['Computación', 'Imagen', 'Librería', 'Limpieza', 'Obras', 'Papelería', 'Ropa', 'Varios'];
+  let listas = { estaciones: [], encargados: [], categorias: CATEGORIAS_DEFECTO.slice() };
   let modoActual = 'normal';
 
   window.addEventListener('error', function(e) {
@@ -1339,10 +1421,33 @@
         e2.code = 'sin-listas';
         throw e2;
       }
-      listas = { estaciones: d.estaciones, encargados: d.encargados };
+      const categorias = Array.isArray(d.categorias) && d.categorias.length ? d.categorias : CATEGORIAS_DEFECTO.slice();
+      listas = { estaciones: d.estaciones, encargados: d.encargados, categorias: categorias };
       ['f_eess', 'u_eess'].forEach(function(id) { llenarSelect(id, listas.estaciones, 'Elegí la estación'); });
+      llenarCategorias();
       actualizarEncargado('f');
       actualizarEncargado('u');
+    });
+  }
+
+  // Las categorías del formulario salen de config/listas (las edita Gerencia).
+  function llenarCategorias() {
+    const caja = document.getElementById('f_categorias');
+    const elegida = document.querySelector('input[name="f_categoria"]:checked');
+    const valorPrevio = elegida ? elegida.value : '';
+    caja.innerHTML = '';
+    listas.categorias.forEach(function(c, i) {
+      const label = document.createElement('label');
+      label.className = 'radio';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'f_categoria';
+      input.value = c;
+      if (i === 0) input.required = true;
+      if (c === valorPrevio) input.checked = true;
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(' ' + c));
+      caja.appendChild(label);
     });
   }
 
@@ -1410,6 +1515,9 @@
     });
     usuarioActual = null;
     document.getElementById('bandaAvisos').classList.remove('visible');
+    document.querySelector('#app header').classList.remove('con-menu');
+    cerrarMenu();
+    cerrarConfigListas(true);
 
     document.getElementById('formSolicitud').reset();
     limpiarProductosForm();
@@ -1730,6 +1838,51 @@
     if (mejor) sel.value = mejor;
   }
 
+  // Compara lo dictado con las categorías cargadas (sin acentos, y tolerando singular/plural:
+  // "obra" encuentra "Obras"). Gana la que más palabras comparte; si empatan, no elige.
+  function categoriaPorVoz(texto) {
+    const raiz = function(p) { return p.length > 3 ? p.replace(/(es|s)$/, '') : p; };
+    const dichas = normalizarVoz(texto).split(' ').filter(function(p) { return p.length > 1; }).map(raiz);
+    let mejor = null, mejorPuntaje = 0, empate = false;
+    listas.categorias.forEach(function(c) {
+      const palabras = normalizarVoz(c).split(' ').filter(function(p) { return p.length > 1; }).map(raiz);
+      const puntaje = palabras.filter(function(p) { return dichas.indexOf(p) !== -1; }).length;
+      if (puntaje > mejorPuntaje) { mejor = c; mejorPuntaje = puntaje; empate = false; }
+      else if (puntaje === mejorPuntaje && puntaje > 0) { empate = true; }
+    });
+    return mejor && !empate ? mejor : null;
+  }
+
+  // ---------- Ayuda del dictado ----------
+  // Para los ejemplos se usa una estación real, preferentemente sin abreviaturas ("Axion Jun.").
+  function estacionDeEjemplo() {
+    return listas.estaciones.find(function(e) { return e.indexOf('.') === -1; }) || listas.estaciones[0] || 'Auca Rincón';
+  }
+
+  function mostrarAyudaDictado() {
+    const estacion = estacionDeEjemplo();
+    const categoria = listas.categorias.indexOf('Limpieza') !== -1 ? 'limpieza' : String(listas.categorias[0] || 'limpieza').toLowerCase();
+    document.getElementById('avisoTitulo').textContent = 'Cómo dictar el pedido';
+    document.getElementById('avisoTexto').textContent = 'Tocá "Dictar solicitud" y decí los datos en este orden, nombrando cada uno:';
+    const extra = document.getElementById('avisoExtra');
+    extra.innerHTML =
+      '<ol class="ayuda-orden"><li>Estación</li><li>Categoría</li><li>Producto</li><li>Cantidad</li></ol>' +
+      '<div class="ayuda-ejemplo"><small>Ejemplo</small><span id="ayudaEjemplo"></span></div>' +
+      '<p class="ayuda-pie">Al terminar, revisá que los datos hayan quedado bien antes de generar la solicitud. ' +
+      'Si querés pedir más de un producto, agregá el resto a mano con "+ Agregar otro producto".</p>';
+    document.getElementById('ayudaEjemplo').textContent =
+      '"Estación ' + estacion + ', categoría ' + categoria + ', producto detergente, cantidad 10."';
+    const botones = document.getElementById('avisoBotones');
+    botones.innerHTML = '';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn-principal';
+    ok.textContent = 'Entendido';
+    ok.onclick = cerrarAviso;
+    botones.appendChild(ok);
+    document.getElementById('modalAviso').style.display = 'flex';
+  }
+
   function aplicarDictado(resultados) {
     CAMPOS_VOZ.forEach(campo => {
       if (campo.targetId && resultados[campo.clave]) {
@@ -1750,20 +1903,10 @@
     }
 
     if (resultados.categoria) {
-      const catTexto = quitarAcentos(resultados.categoria.toLowerCase());
-      const opciones = [
-        { valor: 'Computación', match: 'computac' },
-        { valor: 'Imagen', match: 'imagen' },
-        { valor: 'Librería', match: 'libreri' },
-        { valor: 'Limpieza', match: 'limpieza' },
-        { valor: 'Obras', match: 'obras' },
-        { valor: 'Papelería', match: 'papeleri' },
-        { valor: 'Ropa', match: 'ropa' },
-        { valor: 'Varios', match: 'varios' }
-      ];
-      const encontrada = opciones.find(o => catTexto.includes(o.match));
+      const encontrada = categoriaPorVoz(resultados.categoria);
       if (encontrada) {
-        const radio = document.querySelector('input[name="f_categoria"][value="' + encontrada.valor + '"]');
+        const radio = Array.from(document.querySelectorAll('input[name="f_categoria"]'))
+          .find(function(r) { return r.value === encontrada; });
         if (radio) radio.checked = true;
       }
     }
@@ -1795,7 +1938,8 @@
     reconocimientoVoz.interimResults = false;
 
     btn.classList.add('grabando');
-    estado.textContent = 'Escuchando... decí, por ejemplo: "estación Auca Rincón, categoría limpieza, producto detergente, cantidad 200, motivo reposición de stock"';
+    estado.textContent = 'Escuchando... decí: estación, categoría, producto y cantidad. Por ejemplo: "estación ' +
+      estacionDeEjemplo() + ', categoría limpieza, producto detergente, cantidad 10"';
     estado.className = 'msg';
 
     reconocimientoVoz.onresult = function(event) {
@@ -1831,8 +1975,8 @@
   // ---------- Guardado local en el celular (IndexedDB) ----------
   // Guarda los borradores pendientes de firma y el historial de lo enviado desde este celular.
   // Las dos direcciones son el mismo sitio para el navegador, así que comparten IndexedDB.
-  // Por eso el entorno de prueba usa una base con otro nombre: su historial no se mezcla con el real.
-  const DB_NOMBRE = ES_PRUEBA ? 'oc_solicitudes_db_test' : 'oc_solicitudes_db';
+  // Por eso los entornos de prueba y demo usan bases con otro nombre: su historial no se mezcla con el real.
+  const DB_NOMBRE = ES_PRUEBA ? 'oc_solicitudes_db_test' : (ES_DEMO ? 'oc_solicitudes_db_demo' : 'oc_solicitudes_db');
   const DB_STORE = 'solicitudes';
   const cacheSolicitudes = new Map();
   let dbPromesa = null;
@@ -2388,7 +2532,7 @@
 
   function textoNovedad(s, estado) {
     const nombre = s.tipo === 'urgencia' ? s.detalle : tituloDe(s);
-    if (estado === 'en_gerencia') return 'Compras presupuestó "' + nombre + '" y pasó a Gerencia';
+    if (estado === 'en_gerencia') return ((s.presupuestos || []).length ? 'Compras presupuestó "' + nombre + '" y pasó' : 'Compras pasó "' + nombre + '"') + ' a Gerencia';
     if (estado === 'aprobada') return 'Gerencia aprobó "' + nombre + '"';
     if (estado === 'finalizada') return 'Ya se realizó la compra de "' + nombre + '". Confirmá la recepción cuando la recibas.';
     if (estado === 'registrada') return 'Compras registró tu compra de urgencia "' + nombre + '"';
@@ -2597,6 +2741,7 @@
   const PDF_COMPRAS = [75, 75, 75];
   const PDF_APROBADO = [0, 125, 60];
   const PDF_RECHAZADO = [190, 30, 30];
+  const PDF_AJUSTE = [185, 95, 0];   // marca de importe editado o cargado después de la aprobación
 
   // Las firmas anteriores a este cambio se guardaron en negro. Para el PDF se pasan a azul
   // (los trazos grises/negros se vuelven azules; el fondo blanco queda igual). Se preparan de
@@ -2769,7 +2914,8 @@
     // Resolución: verde si se aprueba, rojo si se rechaza (sea Gerencia o Compras quien rechace).
     if (fueAprobada(solicitud.estado)) {
       separador();
-      linea('Resolución de Gerencia', 'Aprobada' + (solicitud.resueltaEn ? ' el ' + fechaDeTimestamp(solicitud.resueltaEn) : ''), PDF_APROBADO);
+      linea('Resolución de Gerencia', 'Aprobada' + (solicitud.resueltaEn ? ' el ' + fechaDeTimestamp(solicitud.resueltaEn) : '') +
+        (presupuestoAprobado(solicitud) ? '' : ' — sin presupuesto (autorización de compra)'), PDF_APROBADO);
     }
     if (solicitud.estado === 'rechazada') {
       separador();
@@ -2780,6 +2926,27 @@
     if (compraHecha(solicitud.estado)) {
       separador();
       linea('Compra realizada', (solicitud.finalizadaEn ? fechaDeTimestamp(solicitud.finalizadaEn) : '') + (solicitud.notaCompra ? ' — ' + solicitud.notaCompra : ''), PDF_COMPRAS);
+      // Datos reales de la compra (desde la 2.6). Las órdenes anteriores no los tienen.
+      if (solicitud.proveedorFinal || typeof solicitud.importeFinal === 'number') {
+        linea('Proveedor', proveedorFinalDe(solicitud), PDF_COMPRAS);
+        linea('Importe final', formatoPesos(importeFinalDe(solicitud)), PDF_COMPRAS);
+        if (solicitud.facturaCompra) linea('Factura', solicitud.facturaCompra, PDF_COMPRAS);
+      }
+      if (marcaAjuste(solicitud)) {
+        if (y > 270) { doc.addPage(); y = 20; }
+        color(PDF_AJUSTE);
+        doc.setFont(undefined, 'bold');
+        doc.text(marcaAjuste(solicitud), 15, y);
+        doc.setFont(undefined, 'normal');
+        y += 7;
+        if (detalleAjuste(solicitud)) {
+          // La flecha no existe en la fuente del PDF: ahí se usa "»".
+          const det = doc.splitTextToSize(detalleAjuste(solicitud).replace('→', '»'), 180);
+          doc.text(det, 15, y);
+          y += 7 * det.length;
+        }
+        color(PDF_ENCARGADO);
+      }
     }
     // Recepción (la confirma el encargado). En los paneles el dato viene de Firebase (estado);
     // en el celular del encargado viene de lo que quedó guardado al confirmar (estadoRemoto).
@@ -3042,19 +3209,20 @@
     const filas = [];
     ordenes.forEach(function(s) {
       if (!compraHecha(s.estado)) return;
-      const presus = s.presupuestos || [];
-      const elegido = typeof s.presupuestoElegido === 'number' ? presus[s.presupuestoElegido] : null;
+      // Desde la 2.6 valen el proveedor, el importe y la factura reales que carga Compras al
+      // registrar la compra; las órdenes anteriores siguen tomando los del presupuesto aprobado.
+      const impF = importeFinalDe(s);
       filas.push({
         // Si la fecha de la compra todavía no volvió de Firebase (recién marcada), es la de hoy.
         fecha: diaDeCompra(s.finalizadaEn) || hoyISO(),
         orden: String(s.creada || ''),
         eess: NOMBRE_EESS_EXCEL[s.eess] || s.eess || '',
-        proveedor: elegido ? elegido.proveedor : '',
+        proveedor: proveedorFinalDe(s),
         categoria: s.categoria || '',
         detalle: productosDe(s).map(function(p) { return p.cantidad + ' × ' + p.producto; }).join('; '),
         razon: RAZON_SOCIAL_EXCEL[NOMBRE_EESS_EXCEL[s.eess] || s.eess] || '',
-        factura: s.notaCompra || '',
-        importe: elegido ? Number(elegido.monto) : null,
+        factura: s.facturaCompra || s.notaCompra || '',
+        importe: impF,
         recibio: s.estado === 'recibida' ? 'Sí' : 'No'
       });
     });
@@ -3566,6 +3734,41 @@
   function fueAprobada(estado) { return estado === 'aprobada' || estado === 'finalizada' || estado === 'recibida'; }
   function compraHecha(estado) { return estado === 'finalizada' || estado === 'recibida'; }
 
+  // ---------- Compra registrada (v2.6) ----------
+  // Gerencia puede aprobar con un presupuesto elegido o, si Compras la envió sin presupuesto,
+  // como autorización de compra sin importe. Al registrar la compra, Compras carga el proveedor
+  // y el importe reales (y la factura, si la tiene). Si eso difiere de lo que aprobó Gerencia,
+  // o si Gerencia aprobó sin importe, la orden queda marcada para que se vea en la app y en el PDF.
+  function presupuestoAprobado(s) {
+    const presus = s.presupuestos || [];
+    return typeof s.presupuestoElegido === 'number' ? presus[s.presupuestoElegido] || null : null;
+  }
+  // Proveedor e importe que valen para la orden: los reales si ya se cargaron; si no (órdenes
+  // anteriores a la 2.6), los del presupuesto aprobado.
+  function proveedorFinalDe(s) {
+    if (s.proveedorFinal) return s.proveedorFinal;
+    const p = presupuestoAprobado(s);
+    return p ? p.proveedor : '';
+  }
+  function importeFinalDe(s) {
+    if (typeof s.importeFinal === 'number') return s.importeFinal;
+    const p = presupuestoAprobado(s);
+    return p ? Number(p.monto) : null;
+  }
+  const MARCA_EDITADO = '[Editado post aprobación de Gerencia]';
+  const MARCA_CARGADO = '[Importe cargado post aprobación de Gerencia]';
+  function marcaAjuste(s) {
+    if (s.ajustePostAprobacion === 'editado') return MARCA_EDITADO;
+    if (s.ajustePostAprobacion === 'cargado') return MARCA_CARGADO;
+    return '';
+  }
+  // Texto que explica el cambio: "Aprobado: X — $ 15.000,00 → Final: Y — $ 16.200,00".
+  function detalleAjuste(s) {
+    const p = presupuestoAprobado(s);
+    if (s.ajustePostAprobacion !== 'editado' || !p) return '';
+    return 'Aprobado: ' + p.proveedor + ' — ' + formatoPesos(p.monto) + '  →  Final: ' + proveedorFinalDe(s) + ' — ' + formatoPesos(importeFinalDe(s));
+  }
+
   let desuscribir = [];
   let datosSolicitudes = [];
   let datosUrgencias = [];
@@ -3625,6 +3828,7 @@
   }
 
   function entrarComoCompras() {
+    document.querySelector('#app header').classList.remove('con-menu');
     prepararPanel('compras');
     escucharSolicitudes();
     escucharUrgencias();
@@ -3633,6 +3837,7 @@
 
   function entrarComoGerencia() {
     prepararPanel('gerencia');
+    document.querySelector('#app header').classList.add('con-menu');
     escucharSolicitudes();
     // Gerencia también ve las compras de urgencia, solo para consultarlas.
     escucharUrgencias();
@@ -3685,6 +3890,11 @@
         if (usuarioActual.rol === 'gerencia' && s.estado === 'en_gerencia') {
           mostrarToast('Nueva orden para aprobar: ' + tituloDe(s) + ' (' + s.eess + ')');
         }
+        if (usuarioActual.rol === 'gerencia' && s.estado === 'finalizada') {
+          const imp = importeFinalDe(s);
+          mostrarToast('Compras registró la compra: ' + tituloDe(s) + ' (' + s.eess + ')' +
+            (imp !== null ? ' · ' + formatoPesos(imp) : '') + (marcaAjuste(s) ? ' ' + marcaAjuste(s) : ''));
+        }
       });
     }
     estadosPrevios = actuales;
@@ -3724,6 +3934,10 @@
       '</div>' +
       '<div class="card-row">' + escaparHTML(s.eess) + ' · ' + escaparHTML(s.categoria) + '</div>' +
       '<div class="card-row">' + (items.length === 1 ? 'Cantidad: ' + escaparHTML(items[0].cantidad) : items.length + ' productos') + (n ? ' · Presupuestos: ' + n : '') + '</div>' +
+      (compraHecha(s.estado) && importeFinalDe(s) !== null
+        ? '<div class="card-row"><b>' + formatoPesos(importeFinalDe(s)) + '</b>' + (proveedorFinalDe(s) ? ' · ' + escaparHTML(proveedorFinalDe(s)) : '') + '</div>' +
+          (marcaAjuste(s) ? '<div class="card-row marca-ajuste">' + escaparHTML(marcaAjuste(s)) + '</div>' : '')
+        : '') +
       '<div class="card-pie">' + (s.estado === 'rechazada' && s.rechazadaPor === 'compras'
         ? '<span class="chip chip-rechazo">Rechazada por Compras</span>'
         : chipEstado(s.estado)) + '<span class="card-ver">Ver detalle ›</span></div>' +
@@ -3797,6 +4011,255 @@
     if (idDetalleAbierto) renderDetalle();
   }
 
+  // ---------- Menú ☰ (solo Gerencia) ----------
+  function abrirMenu() { document.getElementById('menuLateral').classList.add('abierto'); }
+  function cerrarMenu() { document.getElementById('menuLateral').classList.remove('abierto'); }
+
+  // ---------- Configuración de Gerencia: estaciones, encargados y categorías ----------
+  // Se guardan en config/listas, el mismo documento del que el Encargado toma las estaciones.
+  // Las órdenes ya cargadas guardan el nombre que tenían: los cambios valen para las nuevas.
+  const CFG_MAX_ITEMS = 30, CFG_MAX_LARGO = 60;
+  let cfgEdicion = null;      // { estaciones: [{nombre, encargado}], categorias: [nombre] }
+  let cfgOriginal = '';       // para saber si hay cambios sin guardar
+  let cfgGuardando = false;
+
+  function cfgFoto() { return JSON.stringify(cfgEdicion); }
+
+  async function abrirConfigListas() {
+    cerrarMenu();
+    const cuerpo = document.getElementById('configCuerpo');
+    cuerpo.innerHTML = '<p class="detalle-info">Cargando la configuración...</p>';
+    document.getElementById('modalConfig').style.display = 'flex';
+    try {
+      const doc = await db.collection('config').doc('listas').get({ source: 'server' });
+      const d = doc.exists ? doc.data() : {};
+      const est = Array.isArray(d.estaciones) ? d.estaciones : [];
+      const enc = Array.isArray(d.encargados) ? d.encargados : [];
+      cfgEdicion = {
+        estaciones: est.map(function(nombre, i) { return { nombre: String(nombre), encargado: String(enc[i] || '') }; }),
+        categorias: (Array.isArray(d.categorias) && d.categorias.length ? d.categorias : CATEGORIAS_DEFECTO).map(String)
+      };
+      cfgOriginal = cfgFoto();
+      renderConfigListas();
+    } catch (err) {
+      cfgEdicion = null;
+      cuerpo.innerHTML = '';
+      const p = document.createElement('p');
+      p.className = 'detalle-info';
+      p.textContent = 'No se pudo cargar la configuración: ' + mensajeErrorEnvio(err);
+      cuerpo.appendChild(p);
+    }
+  }
+
+  async function cerrarConfigListas(forzar) {
+    if (!forzar && cfgEdicion && cfgFoto() !== cfgOriginal) {
+      const salir = await pedirConfirmacion('Cambios sin guardar',
+        'Hiciste cambios que todavía no guardaste. Si salís ahora se pierden.', 'Salir sin guardar');
+      if (!salir) return;
+    }
+    cfgEdicion = null;
+    cfgOriginal = '';
+    document.getElementById('modalConfig').style.display = 'none';
+  }
+
+  function cfgBoton(clase, texto, etiqueta, accion, deshabilitado) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = clase;
+    b.textContent = texto;
+    b.setAttribute('aria-label', etiqueta);
+    b.title = etiqueta;
+    b.disabled = !!deshabilitado;
+    b.onclick = accion;
+    return b;
+  }
+
+  function cfgInput(valor, placeholder, alCambiar) {
+    const i = document.createElement('input');
+    i.type = 'text';
+    i.maxLength = CFG_MAX_LARGO;
+    i.value = valor;
+    i.placeholder = placeholder;
+    i.oninput = function() { i.classList.remove('cfg-error'); alCambiar(i.value); };
+    return i;
+  }
+
+  function cfgMover(lista, i, paso) {
+    const j = i + paso;
+    if (j < 0 || j >= lista.length) return;
+    const x = lista[i]; lista[i] = lista[j]; lista[j] = x;
+    renderConfigListas();
+  }
+
+  function cfgQuitar(lista, i) {
+    lista.splice(i, 1);
+    renderConfigListas();
+  }
+
+  function renderConfigListas() {
+    const cuerpo = document.getElementById('configCuerpo');
+    const scroll = cuerpo.scrollTop;
+    cuerpo.innerHTML = '';
+    const agregar = function(el) { cuerpo.appendChild(el); return el; };
+    const elem = function(tag, clase, texto) {
+      const e = document.createElement(tag);
+      if (clase) e.className = clase;
+      if (texto) e.textContent = texto;
+      return e;
+    };
+
+    agregar(elem('p', 'detalle-nota',
+      'Lo que guardes acá es lo que ven los encargados al cargar un pedido. Las órdenes ya cargadas conservan los nombres que tenían.'));
+
+    // Estaciones con su encargado
+    agregar(elem('div', 'detalle-titulo', 'Estaciones (puntos de venta)'));
+    agregar(elem('p', 'detalle-nota', 'Cada estación tiene un solo encargado, que se completa solo al elegirla.'));
+    cfgEdicion.estaciones.forEach(function(e, i, lista) {
+      const fila = elem('div', 'cfg-fila');
+      const campos = elem('div', 'cfg-campos');
+      const inNombre = cfgInput(e.nombre, 'Nombre de la estación', function(v) { e.nombre = v; });
+      inNombre.dataset.cfg = 'est-' + i;
+      const inEnc = cfgInput(e.encargado, 'Encargado de la estación', function(v) { e.encargado = v; });
+      inEnc.dataset.cfg = 'enc-' + i;
+      campos.appendChild(inNombre);
+      campos.appendChild(inEnc);
+      const botones = elem('div', 'cfg-botones');
+      botones.appendChild(cfgBoton('cfg-mover', '▲', 'Subir', function() { cfgMover(lista, i, -1); }, i === 0));
+      botones.appendChild(cfgBoton('cfg-mover', '▼', 'Bajar', function() { cfgMover(lista, i, 1); }, i === lista.length - 1));
+      botones.appendChild(cfgBoton('cfg-quitar', '×', 'Quitar estación', function() { cfgQuitarConAviso(lista, i, 'la estación', e.nombre); }));
+      fila.appendChild(campos);
+      fila.appendChild(botones);
+      agregar(fila);
+    });
+    const masEst = agregar(cfgBoton('btn-contorno', '+ Agregar estación', 'Agregar estación', function() {
+      cfgEdicion.estaciones.push({ nombre: '', encargado: '' });
+      renderConfigListas();
+      cfgEnfocar('est-' + (cfgEdicion.estaciones.length - 1));
+    }, cfgEdicion.estaciones.length >= CFG_MAX_ITEMS));
+
+    // Categorías
+    agregar(elem('div', 'detalle-titulo', 'Categorías'));
+    agregar(elem('p', 'detalle-nota', 'Las opciones de "Categoría" del formulario de compra.'));
+    cfgEdicion.categorias.forEach(function(c, i, lista) {
+      const fila = elem('div', 'cfg-fila');
+      const campos = elem('div', 'cfg-campos');
+      const inCat = cfgInput(c, 'Nombre de la categoría', function(v) { lista[i] = v; });
+      inCat.dataset.cfg = 'cat-' + i;
+      campos.appendChild(inCat);
+      const botones = elem('div', 'cfg-botones');
+      botones.style.flexDirection = 'row';
+      botones.appendChild(cfgBoton('cfg-mover', '▲', 'Subir', function() { cfgMover(lista, i, -1); }, i === 0));
+      botones.appendChild(cfgBoton('cfg-mover', '▼', 'Bajar', function() { cfgMover(lista, i, 1); }, i === lista.length - 1));
+      botones.appendChild(cfgBoton('cfg-quitar', '×', 'Quitar categoría', function() { cfgQuitarConAviso(lista, i, 'la categoría', lista[i]); }));
+      fila.appendChild(campos);
+      fila.appendChild(botones);
+      agregar(fila);
+    });
+    agregar(cfgBoton('btn-contorno', '+ Agregar categoría', 'Agregar categoría', function() {
+      cfgEdicion.categorias.push('');
+      renderConfigListas();
+      cfgEnfocar('cat-' + (cfgEdicion.categorias.length - 1));
+    }, cfgEdicion.categorias.length >= CFG_MAX_ITEMS));
+
+    agregar(elem('p', 'detalle-nota',
+      'Excel: las estaciones y categorías nuevas o con otro nombre salen en la hoja "Base de Compras", ' +
+      'pero no suman en los cuadros por estación y por categoría, que mantienen el formato de su planilla.'));
+
+    const guardar = agregar(cfgBoton('btn-accion cfg-guardar', cfgGuardando ? 'Guardando...' : 'Guardar cambios', 'Guardar cambios', guardarConfigListas, cfgGuardando));
+    guardar.id = 'btnGuardarConfig';
+    const msg = agregar(elem('div', 'cfg-msg'));
+    msg.id = 'cfgMsg';
+    masEst.style.marginBottom = '4px';
+    cuerpo.scrollTop = scroll;
+  }
+
+  function cfgEnfocar(clave) {
+    const i = document.querySelector('#configCuerpo [data-cfg="' + clave + '"]');
+    if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); }
+  }
+
+  async function cfgQuitarConAviso(lista, i, que, nombre) {
+    const texto = String(nombre || '').trim();
+    if (texto) {
+      const ok = await pedirConfirmacion('Quitar ' + que,
+        '¿Querés quitar ' + que + ' "' + texto + '"? Las órdenes que ya la usan no cambian.', 'Quitar');
+      if (!ok) return;
+    }
+    cfgQuitar(lista, i);
+  }
+
+  function cfgClave(t) { return normalizarVoz(t); }
+
+  // Devuelve el primer problema encontrado ({ campo, texto }) o null si está todo bien.
+  function validarConfigListas() {
+    const est = cfgEdicion.estaciones, cats = cfgEdicion.categorias;
+    if (!est.length) return { texto: 'Tiene que haber al menos una estación.' };
+    if (!cats.length) return { texto: 'Tiene que haber al menos una categoría.' };
+    const vistos = {};
+    for (let i = 0; i < est.length; i++) {
+      if (!est[i].nombre.trim()) return { campo: 'est-' + i, texto: 'Falta el nombre de la estación ' + (i + 1) + '.' };
+      if (!est[i].encargado.trim()) return { campo: 'enc-' + i, texto: 'Falta el encargado de "' + est[i].nombre.trim() + '".' };
+      const k = cfgClave(est[i].nombre);
+      if (vistos[k]) return { campo: 'est-' + i, texto: 'La estación "' + est[i].nombre.trim() + '" está repetida.' };
+      vistos[k] = true;
+    }
+    const vistas = {};
+    for (let j = 0; j < cats.length; j++) {
+      if (!cats[j].trim()) return { campo: 'cat-' + j, texto: 'Falta el nombre de la categoría ' + (j + 1) + '.' };
+      const k2 = cfgClave(cats[j]);
+      if (vistas[k2]) return { campo: 'cat-' + j, texto: 'La categoría "' + cats[j].trim() + '" está repetida.' };
+      vistas[k2] = true;
+    }
+    return null;
+  }
+
+  async function guardarConfigListas() {
+    if (cfgGuardando || !cfgEdicion) return;
+    const msg = document.getElementById('cfgMsg');
+    msg.textContent = '';
+    msg.className = 'cfg-msg';
+    const problema = validarConfigListas();
+    if (problema) {
+      msg.textContent = problema.texto;
+      msg.className = 'cfg-msg error';
+      if (problema.campo) {
+        const i = document.querySelector('#configCuerpo [data-cfg="' + problema.campo + '"]');
+        if (i) { i.classList.add('cfg-error'); i.focus(); i.scrollIntoView({ block: 'center' }); }
+      }
+      return;
+    }
+    if (cfgFoto() === cfgOriginal) {
+      mostrarToast('No hay cambios para guardar.');
+      return;
+    }
+    const nEst = cfgEdicion.estaciones.length, nCat = cfgEdicion.categorias.length;
+    const ok = await pedirConfirmacion('Guardar configuración',
+      'Van a quedar ' + nEst + (nEst === 1 ? ' estación' : ' estaciones') + ' y ' + nCat + (nCat === 1 ? ' categoría' : ' categorías') +
+      '. Los encargados las ven la próxima vez que abran la app.', 'Guardar');
+    if (!ok) return;
+
+    cfgGuardando = true;
+    renderConfigListas();
+    try {
+      await db.collection('config').doc('listas').set({
+        estaciones: cfgEdicion.estaciones.map(function(e) { return e.nombre.trim(); }),
+        encargados: cfgEdicion.estaciones.map(function(e) { return e.encargado.trim(); }),
+        categorias: cfgEdicion.categorias.map(function(c) { return c.trim(); }),
+        actualizadoPor: usuarioActual.email,
+        actualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      cfgGuardando = false;
+      await cerrarConfigListas(true);
+      mostrarToast('Listo: se guardó la configuración.');
+    } catch (err) {
+      cfgGuardando = false;
+      renderConfigListas();
+      const m = document.getElementById('cfgMsg');
+      m.textContent = 'No se pudo guardar: ' + mensajeErrorEnvio(err);
+      m.className = 'cfg-msg error';
+    }
+  }
+
   // ---------- Detalle de una orden ----------
   function abrirDetalle(id) {
     idDetalleAbierto = id;
@@ -3822,7 +4285,7 @@
     // conservar lo que el usuario venía escribiendo si llega una actualización
     const guardados = {};
     if (!esApertura) {
-      ['p_proveedor', 'p_monto', 'p_obs', 'd_nota'].forEach(function(id) {
+      ['p_proveedor', 'p_monto', 'p_obs', 'd_nota', 'c_proveedor', 'c_importe', 'c_factura'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) guardados[id] = el.value;
       });
@@ -3887,10 +4350,10 @@
       // Misma disposición que en Gerencia: rechazar a la izquierda, avanzar a la derecha.
       html += '<p class="detalle-nota">' + (presupuestos.length
           ? 'Enviala a Gerencia, o rechazala si está duplicada, mal cargada o no corresponde.'
-          : 'Cargá al menos un presupuesto para poder enviarla a Gerencia. Rechazala si está duplicada, mal cargada o no corresponde.') + '</p>' +
+          : 'Podés enviarla a Gerencia sin presupuesto: Gerencia autoriza la compra y vos cargás el proveedor y el importe reales cuando la registres. Rechazala si está duplicada, mal cargada o no corresponde.') + '</p>' +
         '<div class="botones-fila fila-compras">' +
           '<button type="button" class="btn-rechazo" onclick="rechazarOrden(this)">Rechazar</button>' +
-          '<button type="button" class="btn-accion" onclick="enviarAGerencia(this)"' + (presupuestos.length ? '' : ' disabled') + '>Enviar a Gerencia</button>' +
+          '<button type="button" class="btn-accion" onclick="enviarAGerencia(this)">' + (presupuestos.length ? 'Enviar a Gerencia' : 'Enviar sin presupuesto') + '</button>' +
         '</div>';
     }
 
@@ -3899,7 +4362,9 @@
       html += '<p class="detalle-info">Esperando la aprobación de Gerencia.</p>';
     }
     if (eligiendo) {
-      html += '<p class="detalle-nota">Elegí el presupuesto que aprobás, o rechazá la orden.</p>' +
+      html += '<p class="detalle-nota">' + (presupuestos.length
+          ? 'Elegí el presupuesto que aprobás, o rechazá la orden.'
+          : 'Compras la envió sin presupuesto. Si la aprobás, autorizás la compra; Compras va a cargar el proveedor y el importe reales al registrarla, y te va a llegar el aviso.') + '</p>' +
         '<div class="botones-fila">' +
           '<button type="button" class="btn-rechazo" onclick="rechazarOrden(this)">Rechazar</button>' +
           '<button type="button" class="btn-accion" onclick="aprobarOrden(this)">Aprobar</button>' +
@@ -3912,19 +4377,36 @@
         '<span>La orden quedó cerrada. Si hace falta, el encargado tiene que generar una nueva.</span></div>';
     }
     if (fueAprobada(s.estado)) {
-      html += '<div class="detalle-resolucion ok"><b>Aprobada por Gerencia' + (s.resueltaEn ? ' el ' + fechaDeTimestamp(s.resueltaEn) : '') + '</b></div>';
+      html += '<div class="detalle-resolucion ok"><b>Aprobada por Gerencia' + (s.resueltaEn ? ' el ' + fechaDeTimestamp(s.resueltaEn) : '') + '</b>' +
+        (presupuestoAprobado(s) ? '' : '<span>Sin presupuesto: autorización de compra.</span>') + '</div>';
     }
     if (s.estado === 'aprobada' && rol === 'compras') {
-      html += '<label class="detalle-label">Nota de la compra (opcional)' +
-        '<textarea id="d_nota" rows="2" placeholder="Ej.: factura, fecha de entrega, etc."></textarea></label>' +
-        '<button type="button" class="btn-accion" onclick="finalizarCompra(this)">Marcar compra realizada</button>';
+      const pa = presupuestoAprobado(s);
+      html += '<h3 class="detalle-titulo">Registrar la compra</h3>' +
+        '<p class="detalle-nota">' + (pa
+          ? 'Vienen cargados los datos del presupuesto aprobado. Si la compra final fue distinta, corregilos: la orden va a quedar marcada como editada después de la aprobación.'
+          : 'Gerencia la aprobó sin presupuesto. Cargá el proveedor y el importe reales de la compra.') + '</p>' +
+        '<div class="presu-form">' +
+          '<input type="text" id="c_proveedor" placeholder="Proveedor" value="' + escaparHTML(pa ? pa.proveedor : '') + '">' +
+          '<input type="number" id="c_importe" placeholder="Importe final ($)" min="1" step="0.01" inputmode="decimal" value="' + (pa ? escaparHTML(pa.monto) : '') + '">' +
+          '<input type="text" id="c_factura" placeholder="N.º de factura (opcional)">' +
+        '</div>' +
+        '<label class="detalle-label">Nota de la compra (opcional)' +
+        '<textarea id="d_nota" rows="2" placeholder="Ej.: fecha de entrega, forma de pago, etc."></textarea></label>' +
+        '<button type="button" class="btn-accion" onclick="finalizarCompra(this)">Registrar compra realizada</button>';
     }
     if (s.estado === 'aprobada' && rol === 'gerencia') {
       html += '<p class="detalle-info">Compras tiene que realizar la compra.</p>';
     }
     if (compraHecha(s.estado)) {
+      const impF = importeFinalDe(s);
       html += '<div class="detalle-resolucion fin"><b>Compra realizada' + (s.finalizadaEn ? ' el ' + fechaDeTimestamp(s.finalizadaEn) : '') + '</b>' +
-        (s.notaCompra ? '<span>Nota: ' + escaparHTML(s.notaCompra) + '</span>' : '') + '</div>';
+        (proveedorFinalDe(s) ? '<span>Proveedor: ' + escaparHTML(proveedorFinalDe(s)) + '</span>' : '') +
+        (impF !== null ? '<span>Importe final: ' + formatoPesos(impF) + '</span>' : '') +
+        (s.facturaCompra ? '<span>Factura: ' + escaparHTML(s.facturaCompra) + '</span>' : '') +
+        (s.notaCompra ? '<span>Nota: ' + escaparHTML(s.notaCompra) + '</span>' : '') +
+        (marcaAjuste(s) ? '<span class="marca-ajuste">' + escaparHTML(marcaAjuste(s)) + '</span>' : '') +
+        (detalleAjuste(s) ? '<span class="marca-ajuste-detalle">' + escaparHTML(detalleAjuste(s)) + '</span>' : '') + '</div>';
     }
     if (s.estado === 'finalizada') {
       html += '<p class="detalle-info">Falta que el encargado confirme la recepción.</p>';
@@ -3999,13 +4481,17 @@
 
   async function enviarAGerencia(boton) {
     const s = solicitudAbierta();
-    if (!s || !(s.presupuestos || []).length) return;
+    if (!s) return;
+    const presus = s.presupuestos || [];
     const ok = await pedirConfirmacion('Enviar a Gerencia',
-      tituloDe(s) + ' (' + s.eess + ')\nCon ' + s.presupuestos.length + ' presupuesto(s).\nDespués de enviarla ya no vas a poder cambiar los presupuestos.',
+      tituloDe(s) + ' (' + s.eess + ')\n' + (presus.length
+        ? 'Con ' + presus.length + ' presupuesto(s).\nDespués de enviarla ya no vas a poder cambiar los presupuestos.'
+        : 'Sin presupuesto: Gerencia autoriza la compra y vos cargás el proveedor y el importe reales al registrarla.'),
       'Enviar');
     if (!ok) return;
     if (await actualizarSolicitud(s.id, {
       estado: 'en_gerencia',
+      presupuestos: presus,
       enviadaAGerenciaEn: firebase.firestore.FieldValue.serverTimestamp()
     }, boton)) {
       mostrarToast('Enviada a Gerencia.');
@@ -4015,25 +4501,32 @@
   async function aprobarOrden(boton) {
     const s = solicitudAbierta();
     if (!s) return;
-    const marcado = document.querySelector('input[name="g_presu"]:checked');
-    if (!marcado) {
-      mostrarToast('Elegí qué presupuesto aprobás.', true);
-      return;
+    const sinPresupuesto = !(s.presupuestos || []).length;
+    let indice = null;
+    if (!sinPresupuesto) {
+      const marcado = document.querySelector('input[name="g_presu"]:checked');
+      if (!marcado) {
+        mostrarToast('Elegí qué presupuesto aprobás.', true);
+        return;
+      }
+      indice = parseInt(marcado.value, 10);
     }
-    const indice = parseInt(marcado.value, 10);
-    const p = s.presupuestos[indice];
+    const p = sinPresupuesto ? null : s.presupuestos[indice];
     // Gerencia aprueba firmando, igual que el encargado al enviar. Sin firma no hay aprobación.
     // El recuadro de firma muestra qué se está aprobando, así que hace también de confirmación.
     const firmaGerencia = await pedirFirma('Firmá para aprobar la orden',
-      tituloDe(s) + ' (' + s.eess + ')\nPresupuesto: ' + p.proveedor + ' · ' + formatoPesos(p.monto), 'Firmar y aprobar');
+      tituloDe(s) + ' (' + s.eess + ')\n' + (sinPresupuesto
+        ? 'Sin presupuesto: autorizás la compra; Compras carga el importe al registrarla.'
+        : 'Presupuesto: ' + p.proveedor + ' · ' + formatoPesos(p.monto)), 'Firmar y aprobar');
     if (!firmaGerencia) return;
-    if (await actualizarSolicitud(s.id, {
+    const cambios = {
       estado: 'aprobada',
-      presupuestoElegido: indice,
       firmaGerencia: firmaGerencia,
       resueltaEn: firebase.firestore.FieldValue.serverTimestamp(),
       resueltaPor: usuarioActual.email
-    }, boton)) {
+    };
+    if (!sinPresupuesto) cambios.presupuestoElegido = indice;
+    if (await actualizarSolicitud(s.id, cambios, boton)) {
       mostrarToast('Orden aprobada. Compras ya puede realizar la compra.');
     }
   }
@@ -4062,15 +4555,37 @@
   async function finalizarCompra(boton) {
     const s = solicitudAbierta();
     if (!s) return;
-    const nota = (document.getElementById('d_nota') || { value: '' }).value.trim();
-    const ok = await pedirConfirmacion('Compra realizada', '¿Confirmás que ya se realizó la compra de ' + tituloDe(s) + ' (' + s.eess + ')?', 'Confirmar');
+    const valor = function(id) { return (document.getElementById(id) || { value: '' }).value.trim(); };
+    const nota = valor('d_nota');
+    const proveedor = valor('c_proveedor');
+    const importe = Math.round(Number(valor('c_importe')) * 100) / 100;
+    const factura = valor('c_factura');
+    if (!proveedor || !(importe > 0)) {
+      mostrarToast('Completá el proveedor y el importe final de la compra.', true);
+      return;
+    }
+    // Se compara con lo que aprobó Gerencia. El servidor hace la misma cuenta y rechaza
+    // el registro si la marca no coincide, así que no se puede esconder un cambio.
+    const pa = presupuestoAprobado(s);
+    const ajuste = !pa ? 'cargado' : (Number(pa.monto) === importe && pa.proveedor === proveedor ? '' : 'editado');
+    const marca = ajuste === 'editado' ? MARCA_EDITADO : ajuste === 'cargado' ? MARCA_CARGADO : '';
+    const ok = await pedirConfirmacion('Compra realizada',
+      '¿Confirmás que ya se realizó la compra de ' + tituloDe(s) + ' (' + s.eess + ')?\n' +
+      proveedor + ' · ' + formatoPesos(importe) + (factura ? '\nFactura: ' + factura : '') +
+      (ajuste === 'editado' ? '\n\nGerencia había aprobado ' + pa.proveedor + ' · ' + formatoPesos(pa.monto) + '. La orden va a quedar marcada ' + marca + '.' : '') +
+      (ajuste === 'cargado' ? '\n\nLa orden va a quedar marcada ' + marca + '.' : '') +
+      '\nGerencia va a recibir el aviso.', 'Confirmar');
     if (!ok) return;
     if (await actualizarSolicitud(s.id, {
       estado: 'finalizada',
       finalizadaEn: firebase.firestore.FieldValue.serverTimestamp(),
-      notaCompra: nota
+      notaCompra: nota,
+      proveedorFinal: proveedor,
+      importeFinal: importe,
+      facturaCompra: factura,
+      ajustePostAprobacion: ajuste
     }, boton)) {
-      mostrarToast('Compra registrada como realizada.');
+      mostrarToast('Compra registrada. Gerencia ya lo ve.');
     }
   }
 
@@ -4161,6 +4676,27 @@
       <span>Detalle de la orden</span>
     </div>
     <div class="detalle-cuerpo" id="detalleCuerpo"></div>
+  </div>
+
+  <!-- Configuración de Gerencia: estaciones, encargados y categorías -->
+  <div id="modalConfig" class="modal-detalle">
+    <div class="detalle-barra">
+      <button type="button" onclick="cerrarConfigListas()">‹ Volver</button>
+      <span>Estaciones y categorías</span>
+    </div>
+    <div class="detalle-cuerpo" id="configCuerpo"></div>
+  </div>
+
+  <!-- Menú ☰: solo para Gerencia -->
+  <div id="menuLateral" class="menu-lateral" onclick="if (event.target === this) cerrarMenu()">
+    <div class="menu-panel">
+      <button type="button" class="menu-cerrar" onclick="cerrarMenu()" aria-label="Cerrar menú">&times;</button>
+      <div class="menu-titulo">Menú</div>
+      <div class="menu-seccion">Configuración</div>
+      <button type="button" class="menu-item" onclick="abrirConfigListas()">
+        <span>Estaciones y categorías<small>Puntos de venta, encargados y categorías</small></span><span class="menu-flecha">›</span>
+      </button>
+    </div>
   </div>
 
   <div id="modalAviso" class="modal-aviso">
