@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>Tu opinión sobre OC Solicitudes</title>
+<style>
+  :root {
+    --fondo: #121212; --panel: #1c1c1c; --panel2: #242424; --borde: #333;
+    --texto: #f2f2f2; --suave: #a9a9a9;
+    --oro1: #eed9aa; --oro2: #9a7c47; --oro: #d4b97c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--fondo); color: var(--texto);
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { display: flex; flex-direction: column; min-height: 100dvh; }
+  header { padding: 16px 20px 10px; }
+  .marca { font-size: 13px; letter-spacing: 3px; font-weight: 700; color: var(--oro); text-transform: uppercase; }
+  .barra { height: 6px; background: var(--panel2); border-radius: 99px; margin-top: 12px; overflow: hidden; }
+  .barra > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--oro1), var(--oro2)); transition: width .3s; }
+  .contador { font-size: 12px; color: var(--suave); margin-top: 6px; }
+  main { flex: 1; padding: 8px 20px 20px; max-width: 640px; width: 100%; margin: 0 auto; }
+  .seccion { font-size: 12px; color: var(--oro); text-transform: uppercase; letter-spacing: 1.5px; margin: 10px 0 8px; }
+  h1 { font-size: 24px; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 21px; line-height: 1.3; margin: 0 0 6px; }
+  .ayuda { color: var(--suave); font-size: 15px; margin: 0 0 18px; line-height: 1.4; }
+  .opciones { display: flex; flex-direction: column; gap: 10px; }
+  .opciones.chips { flex-direction: row; flex-wrap: wrap; }
+  .op { background: var(--panel); border: 1.5px solid var(--borde); color: var(--texto); border-radius: 14px;
+    padding: 15px 16px; font-size: 16px; text-align: left; cursor: pointer; line-height: 1.3; width: 100%; }
+  .chips .op { width: auto; border-radius: 99px; padding: 11px 15px; font-size: 15px; }
+  .op.sel { border-color: var(--oro); background: #2a2417; color: #fff; }
+  .op.sel::before { content: "✓ "; color: var(--oro); font-weight: 700; }
+  .escala { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .escala.diez { grid-template-columns: repeat(6, 1fr); }
+  .escala .op { text-align: center; padding: 16px 0; font-size: 20px; font-weight: 700; }
+  .escala .op.sel::before { content: ""; }
+  .extremos { display: flex; justify-content: space-between; color: var(--suave); font-size: 13px; margin-top: 8px; }
+  textarea, input[type=text] { width: 100%; background: var(--panel); border: 1.5px solid var(--borde); color: var(--texto);
+    border-radius: 14px; padding: 14px; font-size: 16px; font-family: inherit; }
+  textarea { min-height: 120px; resize: vertical; }
+  textarea:focus, input:focus { outline: none; border-color: var(--oro); }
+  .otro { margin-top: 12px; }
+  footer { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--fondo) 30%);
+    padding: 18px 20px calc(16px + env(safe-area-inset-bottom)); }
+  .botones { display: flex; gap: 10px; max-width: 640px; margin: 0 auto; }
+  button.prim, a.prim { flex: 1; border: 0; border-radius: 14px; padding: 16px; font-size: 16px; font-weight: 700;
+    letter-spacing: 1px; text-transform: uppercase; color: #1a1a1a; text-align: center; text-decoration: none;
+    background: linear-gradient(90deg, var(--oro1), var(--oro2)); cursor: pointer; }
+  button.prim:disabled { opacity: .35; }
+  button.sec { flex: 0 0 auto; background: transparent; border: 1.5px solid var(--borde); color: var(--texto);
+    border-radius: 14px; padding: 16px 18px; font-size: 16px; cursor: pointer; }
+  .saltar { display: block; margin: 16px auto 0; background: none; border: 0; color: var(--suave);
+    font-size: 14px; text-decoration: underline; cursor: pointer; }
+  .resumen { background: var(--panel); border: 1px solid var(--borde); border-radius: 14px; padding: 14px;
+    font-size: 14px; line-height: 1.5; white-space: pre-wrap; max-height: 45vh; overflow: auto; color: #ddd; }
+  .aviso { color: var(--suave); font-size: 13px; text-align: center; margin-top: 12px; }
+  .oculto { display: none !important; }
+  .grande { font-size: 44px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">OC Solicitudes</div>
+  <div class="barra"><div id="progreso"></div></div>
+  <div class="contador" id="contador"></div>
+</header>
+<main id="pantalla"></main>
+<footer>
+  <div class="botones">
+    <button class="sec" id="btnAtras" type="button">‹</button>
+    <button class="prim" id="btnSiguiente" type="button">Siguiente</button>
+  </div>
+</footer>
+
+<script>
+  // ===== Configuración =====
+  // Número de WhatsApp que recibe las respuestas, con código de país y sin "+" ni espacios
+  // (ej.: 5492991234567). Si queda vacío, WhatsApp le pide al cliente que elija el chat.
+  var WHATSAPP_DESTINO = '';
+
+  // ===== Preguntas =====
+  // tipo: unica | multiple | escala (1 a 5) | nps (0 a 10) | texto | datos
+  // solo: muestra la pregunta solo para ese rol. opcional: se puede saltear.
+  var PREGUNTAS = [
+    { id: 'datos', tipo: 'datos', seccion: 'Antes de empezar', titulo: '¿Quién responde?',
+      ayuda: 'Así sabemos desde qué parte del circuito nos hablás.',
+      opciones: ['Gerencia', 'Compras', 'Otro rol'] },
+
+    { id: 'orden', tipo: 'escala', seccion: 'Lo que la app les resuelve',
+      titulo: '¿Cuánto les ordenó el circuito de compras la app?', min: 'Nada', max: 'Muchísimo' },
+    { id: 'resuelve', tipo: 'multiple', seccion: 'Lo que la app les resuelve',
+      titulo: '¿Qué les resuelve hoy en el día a día?', ayuda: 'Marcá todas las que apliquen.',
+      opciones: ['Todas las solicitudes en un solo lugar', 'Saber en qué estado está cada pedido',
+        'Aprobar o rechazar desde el celular', 'Comparar presupuestos antes de aprobar',
+        'PDF firmado de cada orden', 'Registro de las compras de urgencia',
+        'Saber cuándo cada estación recibió lo comprado', 'Avisos en el celular',
+        'Excel para el control mensual', 'Menos mensajes sueltos por WhatsApp'], otro: true },
+    { id: 'antes', tipo: 'unica', seccion: 'Lo que la app les resuelve',
+      titulo: 'Antes de la app, ¿cómo manejaban los pedidos?',
+      opciones: ['Por WhatsApp', 'En papel', 'En una planilla', 'Una mezcla de todo', 'De palabra'], otro: true },
+    { id: 'tiempo', tipo: 'unica', seccion: 'Lo que la app les resuelve',
+      titulo: '¿Cuánto tiempo te ahorra por semana, más o menos?',
+      opciones: ['Nada', 'Menos de 1 hora', 'Entre 1 y 3 horas', 'Entre 3 y 5 horas', 'Más de 5 horas', 'No sabría decir'] },
+    { id: 'ejemplo', tipo: 'texto', opcional: true, seccion: 'Lo que la app les resuelve',
+      titulo: 'Contanos un ejemplo de algo que hoy es más fácil que antes',
+      ayuda: 'Una situación concreta del día a día. Es opcional.' },
+
+    { id: 'info_aprobar', tipo: 'unica', solo: 'Gerencia', seccion: 'Tu parte del circuito',
+      titulo: '¿Tenés la información que necesitás para aprobar una orden?',
+      opciones: ['Siempre', 'Casi siempre', 'A veces me falta algo', 'Casi nunca'] },
+    { id: 'falta_aprobar', tipo: 'texto', solo: 'Gerencia', opcional: true, seccion: 'Tu parte del circuito',
+      titulo: '¿Qué información te gustaría ver antes de aprobar?', ayuda: 'Opcional.' },
+    { id: 'tarea_lenta', tipo: 'multiple', solo: 'Compras', seccion: 'Tu parte del circuito',
+      titulo: '¿Qué tareas de la app te llevan más tiempo?', ayuda: 'Marcá todas las que apliquen.',
+      opciones: ['Cargar presupuestos', 'Registrar la compra realizada', 'Revisar las compras de urgencia',
+        'Buscar una orden vieja', 'Armar el Excel del mes', 'Ninguna, todo es ágil'], otro: true },
+    { id: 'control', tipo: 'escala', seccion: 'Tu parte del circuito',
+      titulo: '¿Cuánto control sentís que tenés sobre los gastos de las estaciones?', min: 'Poco', max: 'Total' },
+
+    { id: 'facil', tipo: 'escala', seccion: 'Cómo es usarla',
+      titulo: '¿Qué tan fácil es usar la app?', min: 'Muy difícil', max: 'Muy fácil' },
+    { id: 'avisos', tipo: 'unica', seccion: 'Cómo es usarla',
+      titulo: '¿Cómo te funcionan los avisos en el celular?',
+      opciones: ['Me llegan siempre', 'Me llegan a veces', 'No me llegan', 'No los tengo activados'] },
+    { id: 'problemas', tipo: 'texto', opcional: true, seccion: 'Cómo es usarla',
+      titulo: '¿Algo que te haya dado problemas o te resulte incómodo?', ayuda: 'Errores, pasos confusos, cosas que tardan. Opcional.' },
+
+    { id: 'mejoras', tipo: 'multiple', seccion: 'Ideas de mejora',
+      titulo: '¿Qué te sería útil que la app hiciera?', ayuda: 'Marcá todas las que te sirvan.',
+      opciones: ['Adjuntar fotos de facturas o presupuestos', 'Aviso cuando se acerca la fecha en que se necesita',
+        'Tablero de gastos por estación y por mes', 'Buscador y filtros de órdenes',
+        'Proveedores frecuentes guardados', 'Tope de gasto mensual por estación',
+        'Recordatorio de órdenes pendientes de aprobar', 'Historial de precios por producto'], otro: true },
+    { id: 'una_cosa', tipo: 'texto', seccion: 'Ideas de mejora',
+      titulo: 'Si pudieras cambiar o agregar una sola cosa, ¿cuál sería?' },
+
+    { id: 'nps', tipo: 'nps', seccion: 'Para cerrar',
+      titulo: '¿Qué tan probable es que recomiendes la app a otra empresa?', min: 'Nada probable', max: 'Muy probable' },
+    { id: 'referencia', tipo: 'unica', seccion: 'Para cerrar',
+      titulo: '¿Podemos usar tu opinión como referencia de la app?',
+      ayuda: 'Sin mostrar datos internos de la empresa.',
+      opciones: ['Sí, con mi nombre', 'Sí, sin mi nombre', 'Prefiero que no'] }
+  ];
+
+  // ===== Estado =====
+  var resp = {};
+  var paso = -1;   // -1 = bienvenida; PREGUNTAS.length = resumen
+  try { var g = JSON.parse(localStorage.getItem('oc_feedback') || 'null'); if (g && g.resp) { resp = g.resp; } } catch (e) {}
+  function guardar() { try { localStorage.setItem('oc_feedback', JSON.stringify({ resp: resp })); } catch (e) {} }
+
+  function rol() { return (resp.datos && resp.datos.rol) || ''; }
+  function visibles() { return PREGUNTAS.filter(function(p) { return !p.solo || p.solo === rol(); }); }
+
+  var pantalla = document.getElementById('pantalla');
+  var btnSig = document.getElementById('btnSiguiente');
+  var btnAtras = document.getElementById('btnAtras');
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function completa(p) {
+    var v = resp[p.id];
+    if (p.opcional) return true;
+    if (p.tipo === 'datos') return v && v.nombre && v.nombre.trim() && v.rol;
+    if (p.tipo === 'multiple') return v && ((v.sel && v.sel.length) || (v.otro && v.otro.trim()));
+    if (p.tipo === 'unica') return v && (v.sel || (v.otro && v.otro.trim()));
+    if (p.tipo === 'texto') return v && v.trim();
+    return v !== undefined && v !== null;
+  }
+
+  function dibujar() {
+    var lista = visibles();
+    var total = lista.length;
+    document.getElementById('progreso').style.width = (paso < 0 ? 0 : Math.min(100, Math.round((paso / total) * 100))) + '%';
+    document.getElementById('contador').textContent = paso < 0 ? '' : paso >= total ? 'Listo' : 'Pregunta ' + (paso + 1) + ' de ' + total;
+    btnAtras.classList.toggle('oculto', paso < 0);
+    window.scrollTo(0, 0);
+
+    if (paso < 0) {
+      pantalla.innerHTML = '<div class="grande">👋</div><h1>Queremos saber cómo les va con la app</h1>' +
+        '<p class="ayuda">Son unas preguntas rápidas, casi todas se responden con un toque. Te lleva unos 3 minutos.</p>' +
+        '<p class="ayuda">Nos sirve para saber qué les resuelve hoy y qué mejorar en las próximas versiones.</p>';
+      btnSig.textContent = 'Empezar'; btnSig.disabled = false; return;
+    }
+    if (paso >= total) { dibujarResumen(); return; }
+
+    var p = lista[paso];
+    var h = '<div class="seccion">' + esc(p.seccion) + '</div><h2>' + esc(p.titulo) + '</h2>' +
+      (p.ayuda ? '<p class="ayuda">' + esc(p.ayuda) + '</p>' : '<p class="ayuda"></p>');
+    var v = resp[p.id];
+
+    if (p.tipo === 'datos') {
+      v = v || {};
+      h += '<input type="text" id="nombre" placeholder="Tu nombre" value="' + esc(v.nombre || '') + '" autocomplete="name">' +
+        '<p class="ayuda" style="margin:18px 0 10px">¿Con qué usuario usás la app?</p><div class="opciones">';
+      p.opciones.forEach(function(o) { h += '<button type="button" class="op' + (v.rol === o ? ' sel' : '') + '" data-v="' + esc(o) + '">' + esc(o) + '</button>'; });
+      h += '</div>';
+    } else if (p.tipo === 'unica' || p.tipo === 'multiple') {
+      v = v || {};
+      var sel = p.tipo === 'multiple' ? (v.sel || []) : [v.sel];
+      h += '<div class="opciones' + (p.tipo === 'multiple' ? ' chips' : '') + '">';
+      p.opciones.forEach(function(o) { h += '<button type="button" class="op' + (sel.indexOf(o) >= 0 ? ' sel' : '') + '" data-v="' + esc(o) + '">' + esc(o) + '</button>'; });
+      h += '</div>';
+      if (p.otro) h += '<input type="text" class="otro" id="otro" placeholder="Otro (escribilo acá)" value="' + esc(v.otro || '') + '">';
+    } else if (p.tipo === 'escala' || p.tipo === 'nps') {
+      var desde = p.tipo === 'nps' ? 0 : 1, hasta = p.tipo === 'nps' ? 10 : 5;
+      h += '<div class="escala' + (p.tipo === 'nps' ? ' diez' : '') + '">';
+      for (var n = desde; n <= hasta; n++) h += '<button type="button" class="op' + (v === n ? ' sel' : '') + '" data-n="' + n + '">' + n + '</button>';
+      h += '</div><div class="extremos"><span>' + esc(p.min) + '</span><span>' + esc(p.max) + '</span></div>';
+    } else if (p.tipo === 'texto') {
+      h += '<textarea id="texto" placeholder="Escribí acá…">' + esc(v || '') + '</textarea>';
+      if (p.opcional) h += '<button type="button" class="saltar" id="saltar">Saltear esta pregunta</button>';
+    }
+    pantalla.innerHTML = h;
+    conectar(p);
+    btnSig.textContent = paso === total - 1 ? 'Ver resumen' : 'Siguiente';
+    btnSig.disabled = !completa(p);
+  }
+
+  function conectar(p) {
+    var actualizar = function() { guardar(); btnSig.disabled = !completa(p); };
+    pantalla.querySelectorAll('.op').forEach(function(b) {
+      b.addEventListener('click', function() {
+        if (p.tipo === 'datos') {
+          resp.datos = resp.datos || {}; resp.datos.rol = b.dataset.v;
+          pantalla.querySelectorAll('.op').forEach(function(x) { x.classList.toggle('sel', x === b); });
+        } else if (p.tipo === 'unica') {
+          resp[p.id] = resp[p.id] || {}; resp[p.id].sel = b.dataset.v;
+          pantalla.querySelectorAll('.op').forEach(function(x) { x.classList.toggle('sel', x === b); });
+          actualizar(); setTimeout(avanzar, 250); return;
+        } else if (p.tipo === 'multiple') {
+          resp[p.id] = resp[p.id] || {}; var s = resp[p.id].sel = resp[p.id].sel || [];
+          var i = s.indexOf(b.dataset.v); if (i >= 0) s.splice(i, 1); else s.push(b.dataset.v);
+          b.classList.toggle('sel', i < 0);
+        } else {
+          resp[p.id] = Number(b.dataset.n);
+          pantalla.querySelectorAll('.op').forEach(function(x) { x.classList.toggle('sel', x === b); });
+          actualizar(); setTimeout(avanzar, 250); return;
+        }
+        actualizar();
+      });
+    });
+    var nom = document.getElementById('nombre');
+    if (nom) nom.addEventListener('input', function() { resp.datos = resp.datos || {}; resp.datos.nombre = nom.value; actualizar(); });
+    var otro = document.getElementById('otro');
+    if (otro) otro.addEventListener('input', function() { resp[p.id] = resp[p.id] || {}; resp[p.id].otro = otro.value; actualizar(); });
+    var tx = document.getElementById('texto');
+    if (tx) tx.addEventListener('input', function() { resp[p.id] = tx.value; actualizar(); });
+    var sa = document.getElementById('saltar');
+    if (sa) sa.addEventListener('click', function() { resp[p.id] = ''; guardar(); avanzar(); });
+  }
+
+  function avanzar() { paso = Math.min(paso + 1, visibles().length); dibujar(); }
+  btnSig.addEventListener('click', function() {
+    if (paso >= visibles().length) return;
+    avanzar();
+  });
+  btnAtras.addEventListener('click', function() { if (paso > -1) { paso--; dibujar(); } });
+
+  // ===== Resumen y envío =====
+  function textoRespuesta(p) {
+    var v = resp[p.id];
+    if (p.tipo === 'escala') return v + ' de 5';
+    if (p.tipo === 'nps') return v + ' de 10';
+    if (p.tipo === 'texto') return (v && v.trim()) ? v.trim() : '—';
+    if (p.tipo === 'unica') return [v && v.sel, v && v.otro && v.otro.trim() ? 'Otro: ' + v.otro.trim() : ''].filter(Boolean).join(' · ') || '—';
+    if (p.tipo === 'multiple') {
+      var partes = ((v && v.sel) || []).map(function(x) { return '• ' + x; });
+      if (v && v.otro && v.otro.trim()) partes.push('• Otro: ' + v.otro.trim());
+      return partes.length ? partes.join('\n') : '—';
+    }
+    return '';
+  }
+  function armarMensaje() {
+    var d = resp.datos || {};
+    var m = '*Feedback OC Solicitudes*\n' + (d.nombre || '').trim() + ' — ' + (d.rol || '') + '\n';
+    var seccion = '';
+    visibles().forEach(function(p) {
+      if (p.tipo === 'datos') return;
+      if (p.seccion !== seccion) { seccion = p.seccion; m += '\n*' + seccion.toUpperCase() + '*\n\n'; }
+      m += '_' + p.titulo + '_\n' + textoRespuesta(p) + '\n\n';
+    });
+    return m.trim();
+  }
+  function dibujarResumen() {
+    var msg = armarMensaje();
+    var url = 'https://wa.me/' + (WHATSAPP_DESTINO || '') + '?text=' + encodeURIComponent(msg);
+    pantalla.innerHTML = '<div class="grande">🙌</div><h1>¡Gracias!</h1>' +
+      '<p class="ayuda">Tocá <b>Enviar por WhatsApp</b> para mandarnos tus respuestas. Se abre WhatsApp con el mensaje ya escrito' +
+      (WHATSAPP_DESTINO ? '' : '; elegí el chat de Ignacio') + ' y solo tenés que enviarlo.</p>' +
+      '<div class="resumen" id="resumen"></div>' +
+      '<button type="button" class="saltar" id="copiar">Copiar respuestas</button>' +
+      '<p class="aviso">Si querés cambiar algo, volvé con la flecha.</p>';
+    document.getElementById('resumen').textContent = msg.replace(/[*_]/g, '');
+    document.getElementById('copiar').addEventListener('click', function(e) {
+      var b = e.target;
+      (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function() { b.textContent = 'Copiado ✓'; },
+        function() { b.textContent = 'No se pudo copiar'; });
+    });
+    btnSig.textContent = 'Enviar por WhatsApp'; btnSig.disabled = false;
+    btnSig.onclick = function() { window.location.href = url; };
+  }
+
+  // Al volver atrás desde el resumen, el botón vuelve a su función normal.
+  var dibujarOriginal = dibujar;
+  dibujar = function() { if (paso < visibles().length) btnSig.onclick = null; dibujarOriginal(); };
+  dibujar();
+</script>
+</body>
+</html>
