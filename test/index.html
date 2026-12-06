@@ -1422,12 +1422,30 @@
         throw e2;
       }
       const categorias = Array.isArray(d.categorias) && d.categorias.length ? d.categorias : CATEGORIAS_DEFECTO.slice();
-      listas = { estaciones: d.estaciones, encargados: d.encargados, categorias: categorias };
-      ['f_eess', 'u_eess'].forEach(function(id) { llenarSelect(id, listas.estaciones, 'Elegí la estación'); });
-      llenarCategorias();
+      aplicarListas(d.estaciones, d.encargados, categorias);
       actualizarEncargado('f');
       actualizarEncargado('u');
     });
+  }
+
+  function aplicarListas(estaciones, encargados, categorias) {
+    listas = { estaciones: estaciones, encargados: encargados, categorias: categorias };
+    ['f_eess', 'u_eess'].forEach(function(id) { llenarSelect(id, listas.estaciones, 'Elegí la estación'); });
+    llenarCategorias();
+    actualizarEncargado('f');
+    actualizarEncargado('u');
+  }
+
+  // Compras y Gerencia siguen config/listas en vivo: el Excel usa siempre la configuración vigente,
+  // aunque Gerencia la cambie desde otro celular con la app abierta.
+  function escucharListas() {
+    const unsub = db.collection('config').doc('listas').onSnapshot(function(doc) {
+      const d = doc.exists ? doc.data() : {};
+      const est = Array.isArray(d.estaciones) ? d.estaciones : [];
+      aplicarListas(est, Array.isArray(d.encargados) ? d.encargados : [],
+        Array.isArray(d.categorias) && d.categorias.length ? d.categorias : CATEGORIAS_DEFECTO.slice());
+    }, function() {});   // sin conexión: el Excel usa la última lista conocida
+    desuscribir.push(unsub);
   }
 
   // Las categorías del formulario salen de config/listas (las edita Gerencia).
@@ -3183,10 +3201,13 @@
   // y deja guardados los totales para que se vean bien aunque el visor no recalcule.
   // Cambios aprobados sobre su planilla: categorías de la app (4-B) y los cuatro errores (5-A).
   // Entran las compras hechas: órdenes con la compra realizada (o ya recibidas) y compras de urgencia.
-  const CATEGORIAS_EXCEL = ['Computación', 'Imagen', 'Librería', 'Limpieza', 'Obras', 'Papelería', 'Ropa', 'Varios'];
-  // Estaciones en el orden de las hojas de control, escritas como en su planilla.
-  const ESTACIONES_EXCEL = ['EESS Axion Junín', 'EESS Axion Plottier', 'EESS Axion Neuquén', 'EESS YPF LG Plottier',
-    'EESS LG Rincón', 'EESS El Triángulo Bs As', 'EESS El Triángulo Santa Fe', 'EESS Auca Neuquén', 'EESS Auca Rincón'];
+  // Desde la 2.7 las hojas de control ("Por Categoría", "Por EESS", "EESS x Categoría"), sus gráficos,
+  // la hoja "Listas" y los desplegables de "Base de Compras" se arman con las estaciones y categorías
+  // que configura Gerencia (config/listas), en ese orden. Si en el mes hay compras con una estación o
+  // categoría que ya no está en la lista (renombrada o quitada), se agrega al final para que los
+  // totales siempre cierren con la base.
+  // Nombre de cada estación tal como figura en su planilla. Una estación nueva o renombrada sale con
+  // el nombre que tiene en la app.
   const NOMBRE_EESS_EXCEL = {
     'Axion Jun.': 'EESS Axion Junín', 'Axion Plo.': 'EESS Axion Plottier', 'Axion Nqn.': 'EESS Axion Neuquén',
     'LG Plottier': 'EESS YPF LG Plottier', 'LG Rincón': 'EESS LG Rincón', 'Triángulos Bas.': 'EESS El Triángulo Bs As',
@@ -3273,30 +3294,161 @@
 
   function redondear(n) { return Math.round(n * 100) / 100; }
 
-  // Los totales que calculan las fórmulas de las hojas de control, para dejarlos guardados.
+  // Estaciones y categorías de las hojas de control: las de la configuración, en su orden,
+  // más las que aparezcan en las compras del mes y ya no estén en la lista.
+  function listasParaExcel(filas) {
+    const agregar = function(lista, v) {
+      v = String(v || '').trim();
+      if (v && !lista.some(function(x) { return x.toLowerCase() === v.toLowerCase(); })) lista.push(v);
+    };
+    const est = [], cat = [];
+    const baseEst = listas.estaciones && listas.estaciones.length ? listas.estaciones : Object.keys(NOMBRE_EESS_EXCEL);
+    const baseCat = listas.categorias && listas.categorias.length ? listas.categorias : CATEGORIAS_DEFECTO;
+    baseEst.forEach(function(e) { agregar(est, NOMBRE_EESS_EXCEL[e] || e); });
+    baseCat.forEach(function(c) { agregar(cat, c); });
+    filas.forEach(function(f) { agregar(est, f.eess); agregar(cat, f.categoria); });
+    return { estaciones: est, categorias: cat };
+  }
+
+  // Letra de columna de Excel (1 = A, 27 = AA).
+  function colExcel(n) {
+    let t = '';
+    while (n > 0) { const r = (n - 1) % 26; t = String.fromCharCode(65 + r) + t; n = Math.floor((n - 1) / 26); }
+    return t;
+  }
+
+  function celdaTexto(ref, estilo, texto) {
+    return '<c r="' + ref + '" s="' + estilo + '" t="inlineStr"><is><t xml:space="preserve">' + textoXML(texto) + '</t></is></c>';
+  }
+
+  function celdaFormula(ref, estilo, formula, valor) {
+    return '<c r="' + ref + '" s="' + estilo + '"><f>' + textoXML(formula) + '</f><v>' + valor + '</v></c>';
+  }
+
+  function filasVacias(desde, hasta) {
+    let t = '';
+    for (let r = desde; r <= hasta; r++) t += '<row r="' + r + '" ht="15.75" customHeight="1" x14ac:dyDescent="0.2" />';
+    return t;
+  }
+
+  // Reemplaza el contenido de <sheetData> (y el rango de <dimension>) de una hoja del molde.
+  function cambiarHoja(xml, filasXML, dimension) {
+    const ini = xml.indexOf('<sheetData>') + '<sheetData>'.length;
+    const fin = xml.indexOf('</sheetData>');
+    return xml.slice(0, ini).replace(/<dimension ref="[^"]*"/, '<dimension ref="' + dimension + '"') + filasXML + xml.slice(fin);
+  }
+
+  // Lo que calculan las fórmulas, para dejarlo guardado (se ve bien aunque el visor no recalcule).
   // Igual que SUMIF, no distingue mayúsculas.
-  function totalesExcel(filas) {
-    const v = {};
+  function totalesExcel(filas, l) {
     const igual = function(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); };
     const suma = function(cond) {
       return redondear(filas.reduce(function(t, f) { return t + (f.importe !== null && cond(f) ? f.importe : 0); }, 0));
     };
-    let total = 0;
-    CATEGORIAS_EXCEL.forEach(function(c, i) { v['C!B' + (i + 3)] = suma(function(f) { return igual(f.categoria, c); }); total += v['C!B' + (i + 3)]; });
-    v['C!B11'] = redondear(total);
-    total = 0;
-    ESTACIONES_EXCEL.forEach(function(e, i) { v['E!B' + (i + 3)] = suma(function(f) { return igual(f.eess, e); }); total += v['E!B' + (i + 3)]; });
-    v['E!B12'] = redondear(total);
-    'BCDEFGHI'.split('').forEach(function(col, j) {
-      let tc = 0;
-      ESTACIONES_EXCEL.forEach(function(e, i) {
-        const x = suma(function(f) { return igual(f.eess, e) && igual(f.categoria, CATEGORIAS_EXCEL[j]); });
-        v['X!' + col + (i + 2)] = x;
-        tc += x;
-      });
-      v['X!' + col + '11'] = redondear(tc);
+    const porCat = l.categorias.map(function(c) { return suma(function(f) { return igual(f.categoria, c); }); });
+    const porEst = l.estaciones.map(function(e) { return suma(function(f) { return igual(f.eess, e); }); });
+    const cruce = l.estaciones.map(function(e) {
+      return l.categorias.map(function(c) { return suma(function(f) { return igual(f.eess, e) && igual(f.categoria, c); }); });
     });
-    return v;
+    const total = function(v) { return redondear(v.reduce(function(t, x) { return t + x; }, 0)); };
+    return { porCat: porCat, porEst: porEst, cruce: cruce, totalCat: total(porCat), totalEst: total(porEst),
+             totalCol: l.categorias.map(function(c, j) { return total(cruce.map(function(fila) { return fila[j]; })); }) };
+  }
+
+  // "Por Categoría" y "Por EESS": título (fila 1), encabezado (fila 2), una fila por ítem y el total.
+  function hojaControl(xml, items, valores, total, colBase, estTotalA, estTotalB, textoTotal) {
+    const ultimaItem = 2 + items.length;
+    let filasXML = xml.slice(xml.indexOf('<sheetData>') + 11, xml.indexOf('<row r="3"'));
+    items.forEach(function(item, i) {
+      const r = i + 3;
+      filasXML += '<row r="' + r + '" spans="1:2" x14ac:dyDescent="0.2">' + celdaTexto('A' + r, 4, item) +
+        celdaFormula('B' + r, 5, "SUMIF('Base de Compras'!$" + colBase + "$2:$" + colBase + "${{U}},A" + r + ",'Base de Compras'!$H$2:$H${{U}})", valores[i]) +
+        '</row>';
+    });
+    const rt = ultimaItem + 1;
+    filasXML += '<row r="' + rt + '" spans="1:2" x14ac:dyDescent="0.2">' +
+      (textoTotal ? celdaTexto('A' + rt, estTotalA, textoTotal) : '<c r="A' + rt + '" s="' + estTotalA + '" />') +
+      celdaFormula('B' + rt, estTotalB, 'SUM(B3:B' + ultimaItem + ')', total) + '</row>';
+    filasXML += filasVacias(Math.max(21, rt + 1), 1000);
+    return cambiarHoja(xml, filasXML, 'A1:B1000');
+  }
+
+  // "EESS x Categoría": estaciones en filas, categorías en columnas.
+  function hojaCruce(xml, l, t) {
+    const nc = l.categorias.length, ne = l.estaciones.length;
+    const ultCol = colExcel(nc + 1);
+    const spans = '1:' + (nc + 1);
+    let filasXML = '<row r="1" spans="' + spans + '" x14ac:dyDescent="0.2"><c r="A1" s="1" t="s"><v>0</v></c>' +
+      l.categorias.map(function(c, j) { return celdaTexto(colExcel(j + 2) + '1', 2, c); }).join('') + '</row>';
+    l.estaciones.forEach(function(e, i) {
+      const r = i + 2;
+      filasXML += '<row r="' + r + '" spans="' + spans + '" x14ac:dyDescent="0.2">' + celdaTexto('A' + r, 4, e) +
+        l.categorias.map(function(c, j) {
+          const col = colExcel(j + 2);
+          return celdaFormula(col + r, 5, "SUMIFS('Base de Compras'!$H$2:$H${{U}},'Base de Compras'!$B$2:$B${{U}},$A" + r +
+            ",'Base de Compras'!$D$2:$D${{U}}," + col + "$1)", t.cruce[i][j]);
+        }).join('') + '</row>';
+    });
+    const rt = ne + 2;
+    filasXML += '<row r="' + rt + '" spans="' + spans + '" x14ac:dyDescent="0.2">' + celdaTexto('A' + rt, 23, 'TOTAL') +
+      l.categorias.map(function(c, j) {
+        const col = colExcel(j + 2);
+        return celdaFormula(col + rt, 24, 'SUM(' + col + '2:' + col + (rt - 1) + ')', t.totalCol[j]);
+      }).join('') + '</row>';
+    const cols = '<cols><col min="1" max="1" width="29.99609375" customWidth="1" /><col min="2" max="' + (nc + 1) +
+      '" width="18.0234375" customWidth="1" /><col min="' + (nc + 2) + '" max="' + Math.max(nc + 2, 26) + '" width="8.7421875" customWidth="1" /></cols>';
+    return cambiarHoja(xml.replace(/<cols>[\s\S]*?<\/cols>/, cols), filasXML, 'A1:' + ultCol + rt);
+  }
+
+  // "Listas": categorías (A), estaciones (B), Recibido (C) y Razón Social (D), que alimentan los desplegables.
+  function hojaListas(xml, l) {
+    const fila1 = xml.slice(xml.indexOf('<row r="1"'), xml.indexOf('<row r="2"'));
+    const recibido = ['<c r="C2" s="4" t="s"><v>37</v></c>', '<c r="C3" s="4" t="s"><v>24</v></c>'];
+    const razones = [38, 39, 40, 41];
+    const n = Math.max(l.categorias.length, l.estaciones.length, razones.length);
+    let filasXML = fila1;
+    for (let i = 0; i < n; i++) {
+      const r = i + 2;
+      let celdas = '';
+      if (l.categorias[i]) celdas += celdaTexto('A' + r, 4, l.categorias[i]);
+      if (l.estaciones[i]) celdas += celdaTexto('B' + r, 4, l.estaciones[i]);
+      if (recibido[i]) celdas += recibido[i];
+      if (razones[i] !== undefined) celdas += '<c r="D' + r + '" s="4" t="s"><v>' + razones[i] + '</v></c>';
+      filasXML += '<row r="' + r + '" spans="1:4" x14ac:dyDescent="0.2">' + celdas + '</row>';
+    }
+    filasXML += filasVacias(Math.max(21, n + 2), 1000);
+    return cambiarHoja(xml, filasXML, 'A1:D1000');
+  }
+
+  // Gráficos: rango de datos, nombres y valores guardados.
+  function graficoExcel(xml, hoja, items, valores, colores) {
+    const u = 2 + items.length;
+    let x = xml.replace(/\$A\$3:\$A\$\d+/, function() { return '$A$3:$A$' + u; }).replace(/\$B\$3:\$B\$\d+/, function() { return '$B$3:$B$' + u; });
+    const cache = '<c:strCache><c:ptCount val="' + items.length + '" />' +
+      items.map(function(t, i) { return '<c:pt idx="' + i + '"><c:v>' + textoXML(t) + '</c:v></c:pt>'; }).join('') + '</c:strCache>';
+    x = x.replace(/<c:strCache>[\s\S]*?<\/c:strCache>/, function() { return cache; });
+    x = x.replace(/(<c:numCache><c:formatCode>[^<]*<\/c:formatCode>)[\s\S]*?<\/c:numCache>/, function(m, cab) {
+      return cab + '<c:ptCount val="' + items.length + '" />' +
+        valores.map(function(v, i) { return '<c:pt idx="' + i + '"><c:v>' + v + '</c:v></c:pt>'; }).join('') + '</c:numCache>';
+    });
+    if (colores) {
+      // Torta: un color por porción, con la paleta de su planilla (se repite si hay más de 8).
+      x = x.replace(/(<c:order val="0" \/>)(?:<c:dPt>[\s\S]*?<\/c:dPt>)+/, function(m, orden) {
+        return orden + items.map(function(t, i) {
+          return '<c:dPt><c:idx val="' + i + '" /><c:bubble3D val="0" /><c:spPr><a:solidFill><a:srgbClr val="' +
+            colores[i % colores.length] + '" /></a:solidFill></c:spPr></c:dPt>';
+        }).join('');
+      });
+    }
+    return x;
+  }
+
+  const COLORES_TORTA_EXCEL = ['4A86E8', 'C0504D', '9BBB59', '8064A2', '4BACC6', 'F79646', 'FFC000', '7F7F7F'];
+
+  function desplegablesBase(suf, l) {
+    return suf
+      .replace(/(sqref="D2:D\{\{U\}\}"[^>]*><formula1>)[^<]*(<\/formula1>)/, function(m, a, z) { return a + 'Listas!$A$2:$A$' + (l.categorias.length + 1) + z; })
+      .replace(/(sqref="B2:B\{\{U\}\}"[^>]*><formula1>)[^<]*(<\/formula1>)/, function(m, a, z) { return a + 'Listas!$B$2:$B$' + (l.estaciones.length + 1) + z; });
   }
 
   function hojaBaseDeCompras(h, filas, ultima) {
@@ -3337,7 +3489,19 @@
   function armarExcelCompras(plantilla, filas) {
     // La tabla y las fórmulas cubren hasta la fila 201 como en su planilla; si hay más compras, se amplían (1b-A).
     const ultima = Math.max(201, filas.length + 1);
-    const valores = totalesExcel(filas);
+    const l = listasParaExcel(filas);
+    const t = totalesExcel(filas, l);
+    const armar = {
+      'xl/worksheets/sheet1.xml': function(p) {
+        return hojaBaseDeCompras(Object.assign({}, p, { suf: desplegablesBase(p.suf, l) }), filas, ultima);
+      },
+      'xl/worksheets/sheet2.xml': function(p) { return hojaControl(p, l.categorias, t.porCat, t.totalCat, 'D', 21, 22, ''); },
+      'xl/worksheets/sheet3.xml': function(p) { return hojaControl(p, l.estaciones, t.porEst, t.totalEst, 'B', 23, 24, 'TOTAL'); },
+      'xl/worksheets/sheet4.xml': function(p) { return hojaCruce(p, l, t); },
+      'xl/worksheets/sheet5.xml': function(p) { return hojaListas(p, l); },
+      'xl/charts/chart1.xml': function(p) { return graficoExcel(p, 'Por Categoría', l.categorias, t.porCat, COLORES_TORTA_EXCEL); },
+      'xl/charts/chart2.xml': function(p) { return graficoExcel(p, 'Por EESS', l.estaciones, t.porEst, null); }
+    };
     const completar = function(x) {
       return x.replace(/\{\{VACIAS:(\d+):(\d+):([^}]*)\}\}/g, function(m, d, h, a) {
         let s = '';
@@ -3345,15 +3509,14 @@
         return s;
       }).replace(/\{\{U\}\}/g, String(ultima))
         .replace(/\{\{DIM\}\}/g, String(Math.max(1000, ultima)))
-        .replace(/\{\{([CEX]![A-J]\d+)\}\}/g, function(m, k) {
-          if (!(k in valores)) throw new Error('falta el total ' + k);
-          return String(valores[k]);
+        .replace(/\{\{([CEX]![A-Z]+\d+)\}\}/g, function(m, k) {
+          throw new Error('quedó un total sin calcular: ' + k);
         });
     };
     const enc = new TextEncoder();
     const archivos = plantilla.orden.map(function(nombre) {
       const p = plantilla.partes[nombre];
-      const xml = nombre === 'xl/worksheets/sheet1.xml' ? completar(hojaBaseDeCompras(p, filas, ultima)) : completar(p);
+      const xml = completar(armar[nombre] ? armar[nombre](p) : p);
       return { nombre: nombre, datos: enc.encode(xml) };
     });
     return zipSinComprimir(archivos, new Date());
@@ -3830,6 +3993,7 @@
   function entrarComoCompras() {
     document.querySelector('#app header').classList.remove('con-menu');
     prepararPanel('compras');
+    escucharListas();
     escucharSolicitudes();
     escucharUrgencias();
     prepararAvisos();
@@ -3838,6 +4002,7 @@
   function entrarComoGerencia() {
     prepararPanel('gerencia');
     document.querySelector('#app header').classList.add('con-menu');
+    escucharListas();
     escucharSolicitudes();
     // Gerencia también ve las compras de urgencia, solo para consultarlas.
     escucharUrgencias();
@@ -4162,8 +4327,8 @@
     }, cfgEdicion.categorias.length >= CFG_MAX_ITEMS));
 
     agregar(elem('p', 'detalle-nota',
-      'Excel: las estaciones y categorías nuevas o con otro nombre salen en la hoja "Base de Compras", ' +
-      'pero no suman en los cuadros por estación y por categoría, que mantienen el formato de su planilla.'));
+      'Excel: los cuadros y gráficos por estación y por categoría, y las listas de la planilla, ' +
+      'se arman con lo que guardes acá y en este orden.'));
 
     const guardar = agregar(cfgBoton('btn-accion cfg-guardar', cfgGuardando ? 'Guardando...' : 'Guardar cambios', 'Guardar cambios', guardarConfigListas, cfgGuardando));
     guardar.id = 'btnGuardarConfig';
