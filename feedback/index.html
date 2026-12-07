@@ -58,6 +58,11 @@
   .aviso { color: var(--suave); font-size: 13px; text-align: center; margin-top: 12px; }
   .oculto { display: none !important; }
   .grande { font-size: 44px; margin-bottom: 6px; }
+  .fila { margin-bottom: 14px; }
+  .fila .lbl { font-size: 15px; margin-bottom: 7px; line-height: 1.3; }
+  .mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .mini .op { text-align: center; padding: 10px 2px; font-size: 14px; border-radius: 10px; }
+  .mini .op.sel::before { content: ""; }
 </style>
 </head>
 <body>
@@ -81,43 +86,72 @@
   var WHATSAPP_DESTINO = '5492995523818';
 
   // ===== Preguntas =====
-  // tipo: unica | multiple | escala (1 a 5) | nps (0 a 10) | texto | datos
-  // solo: muestra la pregunta solo para ese rol. opcional: se puede saltear.
+  // tipo: unica | multiple | escala (1 a 5) | nps (0 a 10) | texto | datos | matriz | ahorro
+  // solo: lista de roles que ven la pregunta. opcional: se puede saltear.
+  // excl (multiple): opciones que no se combinan con otras (ej. "Nada en particular").
+  var GC = ['Gerencia', 'Compras'];
   var PREGUNTAS = [
     { id: 'datos', tipo: 'datos', seccion: 'Antes de empezar', titulo: '¿Quién responde?',
       ayuda: 'Así sabemos desde qué parte del circuito nos hablás.',
-      opciones: ['Gerencia', 'Compras', 'Otro rol'] },
+      opciones: ['Encargado', 'Compras', 'Gerencia', 'Otro rol'] },
 
-    { id: 'orden', tipo: 'escala', seccion: 'Lo que la app les resuelve',
-      titulo: '¿Cuánto les ordenó el circuito de compras la app?', min: 'Nada', max: 'Muchísimo' },
-    { id: 'resuelve', tipo: 'multiple', seccion: 'Lo que la app les resuelve',
-      titulo: '¿Qué les resuelve hoy en el día a día?', ayuda: 'Marcá todas las que apliquen.',
+    { id: 'antes', tipo: 'unica', seccion: 'Antes y ahora',
+      titulo: 'Antes de la app, ¿cómo manejaban los pedidos?',
+      opciones: ['Por WhatsApp', 'En papel', 'En una planilla', 'Una mezcla de todo', 'De palabra'], otro: true },
+    { id: 'tiempo', tipo: 'unica', seccion: 'Antes y ahora',
+      titulo: 'Comparado con cómo trabajaban antes, ¿cuánto tiempo por semana te ahorra o te suma la app?',
+      opciones: ['Me suma más de 1 hora', 'Me suma menos de 1 hora', 'Ni me ahorra ni me suma',
+        'Me ahorra menos de 1 hora', 'Me ahorra entre 1 y 3 horas', 'Me ahorra entre 3 y 5 horas',
+        'Me ahorra más de 5 horas', 'No sabría decir'] },
+    { id: 'resuelve', tipo: 'multiple', seccion: 'Antes y ahora',
+      titulo: '¿Qué te resuelve hoy la app en el día a día?', ayuda: 'Marcá todas las que apliquen.',
       opciones: ['Todas las solicitudes en un solo lugar', 'Saber en qué estado está cada pedido',
         'Aprobar o rechazar desde el celular', 'Comparar presupuestos antes de aprobar',
         'PDF firmado de cada orden', 'Registro de las compras de urgencia',
         'Saber cuándo cada estación recibió lo comprado', 'Avisos en el celular',
-        'Excel para el control mensual', 'Menos mensajes sueltos por WhatsApp'], otro: true },
-    { id: 'antes', tipo: 'unica', seccion: 'Lo que la app les resuelve',
-      titulo: 'Antes de la app, ¿cómo manejaban los pedidos?',
-      opciones: ['Por WhatsApp', 'En papel', 'En una planilla', 'Una mezcla de todo', 'De palabra'], otro: true },
-    { id: 'tiempo', tipo: 'unica', seccion: 'Lo que la app les resuelve',
-      titulo: '¿Cuánto tiempo te ahorra por semana, más o menos?',
-      opciones: ['Nada', 'Menos de 1 hora', 'Entre 1 y 3 horas', 'Entre 3 y 5 horas', 'Más de 5 horas', 'No sabría decir'] },
-    { id: 'ejemplo', tipo: 'texto', opcional: true, seccion: 'Lo que la app les resuelve',
-      titulo: 'Contanos un ejemplo de algo que hoy es más fácil que antes',
+        'Excel para el control mensual', 'Menos mensajes sueltos por WhatsApp', 'Nada en particular'],
+      excl: ['Nada en particular'], otro: true },
+    { id: 'ejemplo', tipo: 'texto', opcional: true, solo: ['Encargado', 'Compras', 'Otro rol'], seccion: 'Antes y ahora',
+      titulo: 'Contanos un ejemplo de algo que cambió con la app, para bien o para mal',
       ayuda: 'Una situación concreta del día a día. Es opcional.' },
 
-    { id: 'info_aprobar', tipo: 'unica', solo: 'Gerencia', seccion: 'Tu parte del circuito',
+    { id: 'seguimiento', tipo: 'unica', solo: ['Encargado'], seccion: 'Tu parte del circuito',
+      titulo: '¿Podés saber en qué estado está cada solicitud que enviaste?',
+      opciones: ['Siempre', 'Casi siempre', 'A veces', 'Casi nunca'] },
+    { id: 'respuesta', tipo: 'unica', solo: ['Encargado'], seccion: 'Tu parte del circuito',
+      titulo: 'Comparado con antes, el tiempo desde que hacés un pedido hasta que se resuelve es…',
+      opciones: ['Más corto', 'Igual', 'Más largo', 'No sabría decir'] },
+    { id: 'recepcion', tipo: 'unica', solo: ['Encargado'], seccion: 'Tu parte del circuito',
+      titulo: '¿Cómo te resulta confirmar en la app que recibiste lo comprado?',
+      opciones: ['Fácil, lo hago siempre', 'Lo hago, pero me resulta engorroso', 'A veces me olvido de confirmarlo', 'No lo hago'] },
+    { id: 'info_aprobar', tipo: 'unica', solo: ['Gerencia'], seccion: 'Tu parte del circuito',
       titulo: '¿Tenés la información que necesitás para aprobar una orden?',
-      opciones: ['Siempre', 'Casi siempre', 'A veces me falta algo', 'Casi nunca'] },
-    { id: 'falta_aprobar', tipo: 'texto', solo: 'Gerencia', opcional: true, seccion: 'Tu parte del circuito',
-      titulo: '¿Qué información te gustaría ver antes de aprobar?', ayuda: 'Opcional.' },
-    { id: 'tarea_lenta', tipo: 'multiple', solo: 'Compras', seccion: 'Tu parte del circuito',
+      opciones: ['Siempre', 'Casi siempre', 'A veces me falta algo', 'Casi nunca'], otro: true },
+    { id: 'tarea_lenta', tipo: 'multiple', solo: ['Compras'], seccion: 'Tu parte del circuito',
       titulo: '¿Qué tareas de la app te llevan más tiempo?', ayuda: 'Marcá todas las que apliquen.',
       opciones: ['Cargar presupuestos', 'Registrar la compra realizada', 'Revisar las compras de urgencia',
-        'Buscar una orden vieja', 'Armar el Excel del mes', 'Ninguna, todo es ágil'], otro: true },
-    { id: 'control', tipo: 'escala', seccion: 'Tu parte del circuito',
-      titulo: '¿Cuánto control sentís que tenés sobre los gastos de las estaciones?', min: 'Poco', max: 'Total' },
+        'Buscar una orden vieja', 'Armar el Excel del mes', 'Ninguna, todo es ágil'],
+      excl: ['Ninguna, todo es ágil'], otro: true },
+    { id: 'control_antes', tipo: 'escala', solo: GC, seccion: 'Tu parte del circuito',
+      titulo: 'Antes de la app, ¿cuánto control tenías sobre los gastos de las estaciones?', min: 'Ningún control', max: 'Control total' },
+    { id: 'control_hoy', tipo: 'escala', solo: GC, seccion: 'Tu parte del circuito',
+      titulo: 'Hoy, con la app, ¿cuánto control tenés sobre los gastos de las estaciones?', min: 'Ningún control', max: 'Control total' },
+
+    { id: 'volumen', tipo: 'unica', solo: GC, seccion: 'Impacto en la operación',
+      titulo: '¿Cuántas solicitudes de compra gestionan aproximadamente por mes, sumando todas las estaciones?',
+      opciones: ['Menos de 25', 'Entre 25 y 50', 'Entre 51 y 100', 'Entre 101 y 250', 'Más de 250', 'No sabría decir'] },
+    { id: 'cambios', tipo: 'matriz', solo: GC, seccion: 'Impacto en la operación',
+      titulo: 'Desde que usan la app, ¿cómo cambió la frecuencia de estas situaciones?',
+      ayuda: 'Marcá una opción por fila.',
+      filas: ['Compras duplicadas', 'Gastos sin autorización', 'Diferencias entre importe aprobado y pagado',
+        'Solicitudes olvidadas o sin respuesta', 'Demoras en las compras', 'Problemas con la recepción de lo comprado'],
+      columnas: ['Bajó', 'Igual', 'Subió', 'No sé'] },
+    { id: 'ahorro', tipo: 'ahorro', solo: ['Gerencia'], opcional: true, seccion: 'Impacto en la operación',
+      titulo: '¿Podrías identificar algún ahorro concreto o alguna pérdida que la app haya ayudado a evitar?',
+      ayuda: 'Por ejemplo, una compra duplicada que no se hizo o una diferencia de importe detectada. Es opcional.' },
+    { id: 'impacto', tipo: 'unica', seccion: 'Impacto en la operación',
+      titulo: 'Si mañana dejaras de tener OC Solicitudes, ¿qué impacto tendría en tu trabajo?',
+      opciones: ['Ninguno', 'Bajo', 'Moderado', 'Alto', 'Muy alto'] },
 
     { id: 'facil', tipo: 'escala', seccion: 'Cómo es usarla',
       titulo: '¿Qué tan fácil es usar la app?', min: 'Muy difícil', max: 'Muy fácil' },
@@ -132,9 +166,11 @@
       opciones: ['Adjuntar fotos de facturas o presupuestos', 'Aviso cuando se acerca la fecha en que se necesita',
         'Tablero de gastos por estación y por mes', 'Buscador y filtros de órdenes',
         'Proveedores frecuentes guardados', 'Tope de gasto mensual por estación',
-        'Recordatorio de órdenes pendientes de aprobar', 'Historial de precios por producto'], otro: true },
-    { id: 'una_cosa', tipo: 'texto', seccion: 'Ideas de mejora',
-      titulo: 'Si pudieras cambiar o agregar una sola cosa, ¿cuál sería?' },
+        'Recordatorio de órdenes pendientes de aprobar', 'Historial de precios por producto',
+        'Ninguna, así como está me alcanza'],
+      excl: ['Ninguna, así como está me alcanza'], otro: true },
+    { id: 'una_cosa', tipo: 'texto', opcional: true, seccion: 'Ideas de mejora',
+      titulo: 'Si pudieras cambiar o agregar una sola cosa, ¿cuál sería?', ayuda: 'Opcional.' },
 
     { id: 'nps', tipo: 'nps', seccion: 'Para cerrar',
       titulo: '¿Qué tan probable es que recomiendes la app a otra empresa?', min: 'Nada probable', max: 'Muy probable' },
@@ -145,13 +181,14 @@
   ];
 
   // ===== Estado =====
+  var CLAVE = 'oc_feedback_v2';
   var resp = {};
   var paso = -1;   // -1 = bienvenida; PREGUNTAS.length = resumen
-  try { var g = JSON.parse(localStorage.getItem('oc_feedback') || 'null'); if (g && g.resp) { resp = g.resp; } } catch (e) {}
-  function guardar() { try { localStorage.setItem('oc_feedback', JSON.stringify({ resp: resp })); } catch (e) {} }
+  try { var g = JSON.parse(localStorage.getItem(CLAVE) || 'null'); if (g && g.resp) { resp = g.resp; } } catch (e) {}
+  function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify({ resp: resp })); } catch (e) {} }
 
   function rol() { return (resp.datos && resp.datos.rol) || ''; }
-  function visibles() { return PREGUNTAS.filter(function(p) { return !p.solo || p.solo === rol(); }); }
+  function visibles() { return PREGUNTAS.filter(function(p) { return !p.solo || p.solo.indexOf(rol()) >= 0; }); }
 
   var pantalla = document.getElementById('pantalla');
   var btnSig = document.getElementById('btnSiguiente');
@@ -166,6 +203,7 @@
     if (p.tipo === 'multiple') return v && ((v.sel && v.sel.length) || (v.otro && v.otro.trim()));
     if (p.tipo === 'unica') return v && (v.sel || (v.otro && v.otro.trim()));
     if (p.tipo === 'texto') return v && v.trim();
+    if (p.tipo === 'matriz') return v && p.filas.every(function(f) { return v[f]; });
     return v !== undefined && v !== null;
   }
 
@@ -179,8 +217,8 @@
 
     if (paso < 0) {
       pantalla.innerHTML = '<div class="grande">👋</div><h1>Queremos saber cómo les va con la app</h1>' +
-        '<p class="ayuda">Son unas preguntas rápidas, casi todas se responden con un toque. Te lleva unos 3 minutos.</p>' +
-        '<p class="ayuda">Nos sirve para saber qué les resuelve hoy y qué mejorar en las próximas versiones.</p>';
+        '<p class="ayuda">Son unas preguntas rápidas, casi todas se responden con un toque. Te lleva unos 5 minutos.</p>' +
+        '<p class="ayuda">Nos sirve para saber qué les resuelve hoy, qué no y qué mejorar en las próximas versiones.</p>';
       btnSig.textContent = 'Empezar'; btnSig.disabled = false; return;
     }
     if (paso >= total) { dibujarResumen(); return; }
@@ -208,6 +246,18 @@
       h += '<div class="escala' + (p.tipo === 'nps' ? ' diez' : '') + '">';
       for (var n = desde; n <= hasta; n++) h += '<button type="button" class="op' + (v === n ? ' sel' : '') + '" data-n="' + n + '">' + n + '</button>';
       h += '</div><div class="extremos"><span>' + esc(p.min) + '</span><span>' + esc(p.max) + '</span></div>';
+    } else if (p.tipo === 'matriz') {
+      v = v || {};
+      p.filas.forEach(function(f, i) {
+        h += '<div class="fila"><div class="lbl">' + esc(f) + '</div><div class="mini">';
+        p.columnas.forEach(function(c) { h += '<button type="button" class="op' + (v[f] === c ? ' sel' : '') + '" data-f="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; });
+        h += '</div></div>';
+      });
+    } else if (p.tipo === 'ahorro') {
+      v = v || {};
+      h += '<textarea id="sit" placeholder="Contá la situación…">' + esc(v.texto || '') + '</textarea>' +
+        '<input type="text" class="otro" id="importe" inputmode="decimal" placeholder="Importe aproximado en $ (opcional)" value="' + esc(v.importe || '') + '">' +
+        '<button type="button" class="saltar" id="saltar">Saltear esta pregunta</button>';
     } else if (p.tipo === 'texto') {
       h += '<textarea id="texto" placeholder="Escribí acá…">' + esc(v || '') + '</textarea>';
       if (p.opcional) h += '<button type="button" class="saltar" id="saltar">Saltear esta pregunta</button>';
@@ -231,8 +281,16 @@
           actualizar(); setTimeout(avanzar, 250); return;
         } else if (p.tipo === 'multiple') {
           resp[p.id] = resp[p.id] || {}; var s = resp[p.id].sel = resp[p.id].sel || [];
-          var i = s.indexOf(b.dataset.v); if (i >= 0) s.splice(i, 1); else s.push(b.dataset.v);
-          b.classList.toggle('sel', i < 0);
+          var x = b.dataset.v, excl = p.excl || [];
+          var i = s.indexOf(x);
+          if (i >= 0) s.splice(i, 1);
+          else if (excl.indexOf(x) >= 0) { s.length = 0; s.push(x); resp[p.id].otro = ''; var o = document.getElementById('otro'); if (o) o.value = ''; }
+          else { for (var k = s.length - 1; k >= 0; k--) if (excl.indexOf(s[k]) >= 0) s.splice(k, 1); s.push(x); }
+          pantalla.querySelectorAll('.op').forEach(function(y) { y.classList.toggle('sel', s.indexOf(y.dataset.v) >= 0); });
+        } else if (p.tipo === 'matriz') {
+          resp[p.id] = resp[p.id] || {}; var f = p.filas[Number(b.dataset.f)];
+          resp[p.id][f] = b.dataset.v;
+          pantalla.querySelectorAll('.op[data-f="' + b.dataset.f + '"]').forEach(function(y) { y.classList.toggle('sel', y === b); });
         } else {
           resp[p.id] = Number(b.dataset.n);
           pantalla.querySelectorAll('.op').forEach(function(x) { x.classList.toggle('sel', x === b); });
@@ -244,11 +302,21 @@
     var nom = document.getElementById('nombre');
     if (nom) nom.addEventListener('input', function() { resp.datos = resp.datos || {}; resp.datos.nombre = nom.value; actualizar(); });
     var otro = document.getElementById('otro');
-    if (otro) otro.addEventListener('input', function() { resp[p.id] = resp[p.id] || {}; resp[p.id].otro = otro.value; actualizar(); });
+    if (otro) otro.addEventListener('input', function() {
+      resp[p.id] = resp[p.id] || {}; resp[p.id].otro = otro.value;
+      if (p.tipo === 'multiple' && p.excl && otro.value.trim() && resp[p.id].sel) {
+        resp[p.id].sel = resp[p.id].sel.filter(function(y) { return p.excl.indexOf(y) < 0; });
+        pantalla.querySelectorAll('.op').forEach(function(y) { y.classList.toggle('sel', resp[p.id].sel.indexOf(y.dataset.v) >= 0); });
+      }
+      actualizar();
+    });
+    var sit = document.getElementById('sit'), imp = document.getElementById('importe');
+    if (sit) sit.addEventListener('input', function() { resp[p.id] = resp[p.id] || {}; resp[p.id].texto = sit.value; actualizar(); });
+    if (imp) imp.addEventListener('input', function() { resp[p.id] = resp[p.id] || {}; resp[p.id].importe = imp.value; actualizar(); });
     var tx = document.getElementById('texto');
     if (tx) tx.addEventListener('input', function() { resp[p.id] = tx.value; actualizar(); });
     var sa = document.getElementById('saltar');
-    if (sa) sa.addEventListener('click', function() { resp[p.id] = ''; guardar(); avanzar(); });
+    if (sa) sa.addEventListener('click', function() { resp[p.id] = p.tipo === 'ahorro' ? {} : ''; guardar(); avanzar(); });
   }
 
   function avanzar() { paso = Math.min(paso + 1, visibles().length); dibujar(); }
@@ -264,6 +332,12 @@
     if (p.tipo === 'escala') return v + ' de 5';
     if (p.tipo === 'nps') return v + ' de 10';
     if (p.tipo === 'texto') return (v && v.trim()) ? v.trim() : '—';
+    if (p.tipo === 'matriz') return p.filas.map(function(f) { return '• ' + f + ': ' + ((v && v[f]) || '—'); }).join('\n');
+    if (p.tipo === 'ahorro') {
+      var t = v && v.texto && v.texto.trim(), im = v && v.importe && v.importe.trim();
+      if (!t && !im) return '—';
+      return (t ? 'Situación: ' + t : '') + (t && im ? '\n' : '') + (im ? 'Importe aproximado: $ ' + im.replace(/^\$\s*/, '') : '');
+    }
     if (p.tipo === 'unica') return [v && v.sel, v && v.otro && v.otro.trim() ? 'Otro: ' + v.otro.trim() : ''].filter(Boolean).join(' · ') || '—';
     if (p.tipo === 'multiple') {
       var partes = ((v && v.sel) || []).map(function(x) { return '• ' + x; });
